@@ -28,10 +28,10 @@ export function useDmDrafts(conversationId: string | null, maxB64: number, onErr
     setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? EMPTY), ...change } }));
   }
 
-  async function attachFiles(files: FileList | null) {
+  async function attachFiles(files: ArrayLike<File> | null) {
     if (!files || files.length === 0) return;
-    const next = [...draft.attachments];
-    let total = next.reduce((n, a) => n + a.data_b64.length, 0);
+    const added: DraftAttachment[] = [];
+    let total = draft.attachments.reduce((n, a) => n + a.data_b64.length, 0);
     for (const f of Array.from(files)) {
       try {
         const b64 = await readFileAsB64(f);
@@ -40,12 +40,17 @@ export function useDmDrafts(conversationId: string | null, maxB64: number, onErr
           break;
         }
         total += b64.length;
-        next.push({ name: f.name, mime: f.type || "application/octet-stream", data_b64: b64 });
+        added.push({ name: f.name, mime: f.type || "application/octet-stream", data_b64: b64 });
       } catch (e) {
         onError(String(e));
       }
     }
-    patch(conversationId, { attachments: next });
+    if (!conversationId || added.length === 0) return;
+    // Reading takes a moment: what was typed or attached meanwhile stays.
+    setDrafts((prev) => {
+      const held = prev[conversationId] ?? EMPTY;
+      return { ...prev, [conversationId]: { ...held, attachments: [...held.attachments, ...added] } };
+    });
   }
 
   return {

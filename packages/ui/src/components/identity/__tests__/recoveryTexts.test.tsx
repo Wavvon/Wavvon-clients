@@ -7,7 +7,7 @@ import i18n, { initI18n, setLanguage } from "../../../../../i18n/i18n";
 import { FriendApprovalCard } from "../FriendApprovalCard";
 import { HubWait } from "../HubWait";
 import { IdentityNoticesBar } from "../IdentityBanners";
-import { placeText } from "../guardianPlace";
+import { onPhone, placeText, thisDevicePlace } from "../guardianPlace";
 import { policyOnNoHub, type IdentityStatus } from "../../../identityTypes";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -77,6 +77,25 @@ describe("where a guardian is kept", () => {
     expect(placeText(i18n.t, "Bitwarden")).toBe("Bitwarden");
     await i18n.changeLanguage("en");
     expect(placeText(i18n.t, "paper")).toBe("Paper");
+  });
+
+  it("is the device's name, read from any other device", () => {
+    const place = thisDevicePlace("Chrome on Windows");
+    expect(placeText(i18n.t, place)).toBe("Chrome on Windows");
+    // Twice the same place, so two guardians here get the warning; another
+    // device of the same name is another place.
+    expect(thisDevicePlace("Chrome on Windows")).toBe(place);
+    localStorage.removeItem("wavvon.guardianDevice");
+    expect(thisDevicePlace("Chrome on Windows")).not.toBe(place);
+  });
+
+  it("reads a guardian saved on 'This phone' as the reader's phone", () => {
+    expect(placeText(i18n.t, "this_phone")).toBe("My phone");
+  });
+
+  it("knows a phone from a computer", () => {
+    expect(onPhone("Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140.0 Mobile Safari/537.36")).toBe(true);
+    expect(onPhone("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36")).toBe(false);
   });
 });
 

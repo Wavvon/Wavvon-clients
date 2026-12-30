@@ -12,7 +12,7 @@ export interface PendingFile {
 
 export interface PendingFilesState {
   files: PendingFile[];
-  add: (list: FileList | null) => void;
+  add: (list: ArrayLike<File> | null) => void;
   remove: (index: number) => void;
   toggleAsFile: (index: number) => void;
   /** Take the files out of the box to send them, so a second Enter while they

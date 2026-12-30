@@ -16,6 +16,12 @@ const ADMIN_GRANT_DEFAULT_EXPIRY_SECS = 24 * 3600;
 const USES = ["", "1", "5", "10", "25", "100"];
 const EXPIRIES: [string, number | null][] = [["1h", 3600], ["1d", 86400], ["7d", 7 * 86400], ["30d", 30 * 86400], ["never", null]];
 
+const PERMISSION_KEY = {
+  "invites.create": "hub.admin.roles.perm.invites.create",
+  "invites.revoke": "hub.admin.roles.perm.invites.revoke",
+  "roles.manage": "hub.admin.roles.perm.roles.manage",
+} as const;
+
 export interface InviteManagerActions {
   listRoles: () => Promise<RoleInfo[]>;
   /** Default-invite-role prefill/save is a hub-settings round trip; both
@@ -27,6 +33,8 @@ export interface InviteManagerActions {
 interface Props {
   invites: InviteInfo[];
   activeHubUrl: string;
+  /** What the viewer may do, from `invitePermissions`. */
+  may: { create: boolean; revoke: boolean; grantRole: boolean };
   /** Highest priority among the viewer's own roles; only lower-priority roles can be granted. */
   myMaxPriority: number;
   /** Gates the default role: it is a hub setting. */
@@ -57,7 +65,8 @@ const plural = (n: number) => ({ count: n });
  *  fixed setting comes first so a long list never pushes it out of reach. */
 export function InviteManager(props: Props) {
   const { t } = useTranslation();
-  const { actions } = props;
+  const { actions, may } = props;
+  const missing = (permission: keyof typeof PERMISSION_KEY) => t("hub.admin.locked.permission", { permission: t(PERMISSION_KEY[permission]) });
   const [copied, setCopied] = useState<string | null>(null);
   const [uses, setUses] = useState("");
   const [usesOther, setUsesOther] = useState("");
@@ -173,6 +182,7 @@ export function InviteManager(props: Props) {
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.join.invites.new")}</h2>
+        {!may.create && <p className="muted">{missing("invites.create")}</p>}
         <SettingsCard>
           <SettingsListRow
             title={t("hub.admin.join.invites.code")}
@@ -184,7 +194,7 @@ export function InviteManager(props: Props) {
               <input
                 type="text"
                 value={customCode}
-                disabled={!props.supportsCustomInviteCode}
+                disabled={!may.create || !props.supportsCustomInviteCode}
                 onChange={(e) => setCustomCode(e.target.value)}
                 aria-label={t("hub.admin.join.invites.code")}
               />
@@ -197,7 +207,7 @@ export function InviteManager(props: Props) {
             {uses === "other" && !forcesSingleUse && (
               <input type="number" className="hb-number" min={1} step={1} value={usesOther} onChange={(e) => setUsesOther(e.target.value)} aria-label={t("hub.admin.join.invites.uses")} />
             )}
-            <select aria-label={t("hub.admin.join.invites.uses")} disabled={forcesSingleUse} value={forcesSingleUse ? "1" : uses} onChange={(e) => setUses(e.target.value)}>
+            <select aria-label={t("hub.admin.join.invites.uses")} disabled={!may.create || forcesSingleUse} value={forcesSingleUse ? "1" : uses} onChange={(e) => setUses(e.target.value)}>
               <option value="">{t("hub.admin.join.invites.unlimited")}</option>
               {USES.filter(Boolean).map((u) => <option key={u} value={u}>{t("hub.admin.join.invites.times", plural(Number(u)))}</option>)}
               <option value="other">{t("hub.admin.join.invites.other")}</option>
@@ -210,7 +220,7 @@ export function InviteManager(props: Props) {
             {expiry === "other" && !adminCapped && (
               <input type="number" className="hb-number" min={1} step={1} value={expiryDays} onChange={(e) => setExpiryDays(e.target.value)} aria-label={t("hub.admin.join.invites.days")} />
             )}
-            <select aria-label={t("hub.admin.join.invites.expires")} disabled={adminCapped} value={adminCapped ? "1d" : expiry} onChange={(e) => setExpiry(e.target.value)}>
+            <select aria-label={t("hub.admin.join.invites.expires")} disabled={!may.create || adminCapped} value={adminCapped ? "1d" : expiry} onChange={(e) => setExpiry(e.target.value)}>
               <option value="1h">{t("hub.admin.join.invites.expiry_option.1h")}</option>
               <option value="1d">{t("hub.admin.join.invites.expiry_option.1d")}</option>
               <option value="7d">{t("hub.admin.join.invites.expiry_option.7d")}</option>
@@ -219,8 +229,8 @@ export function InviteManager(props: Props) {
               <option value="other">{t("hub.admin.join.invites.other")}</option>
             </select>
           </SettingsListRow>
-          <SettingsListRow title={t("hub.admin.join.invites.role")}>
-            <select aria-label={t("hub.admin.join.invites.role")} value={grantRoleId} onChange={(e) => setGrantRoleId(e.target.value)}>
+          <SettingsListRow title={t("hub.admin.join.invites.role")} description={may.create && !may.grantRole ? missing("roles.manage") : undefined}>
+            <select aria-label={t("hub.admin.join.invites.role")} disabled={!may.create || !may.grantRole} value={grantRoleId} onChange={(e) => setGrantRoleId(e.target.value)}>
               <option value="">{defaultName}</option>
               {grantable.filter((r) => r.id !== savedDefaultRoleId).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
@@ -234,7 +244,7 @@ export function InviteManager(props: Props) {
               type="text"
               className="jn-key"
               value={boundPubkey}
-              disabled={!props.supportsBoundInvites}
+              disabled={!may.create || !props.supportsBoundInvites}
               placeholder={t("hub.admin.join.invites.bound_placeholder")}
               onChange={(e) => setBoundPubkey(e.target.value)}
               aria-label={t("hub.admin.join.invites.bound")}
@@ -242,7 +252,7 @@ export function InviteManager(props: Props) {
           </SettingsListRow>
           <div className="vs-row jn-end">
             {createError && <span className="error-text" role="alert">{hubErrorText(createError)}</span>}
-            <button type="button" className="btn-primary btn-small" disabled={codeLooksWrong || boundLooksWrong || usesBad || expiryBad} onClick={() => void create()}>
+            <button type="button" className="btn-primary btn-small" disabled={!may.create || codeLooksWrong || boundLooksWrong || usesBad || expiryBad} onClick={() => void create()}>
               {t("hub.admin.join.invites.create")}
             </button>
           </div>
@@ -251,6 +261,7 @@ export function InviteManager(props: Props) {
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.join.invites.valid")}</h2>
+        {!may.revoke && <p className="muted">{t("hub.admin.join.invites.only_yours")}</p>}
         <SettingsCard>
           <div className="jn-links">
             {props.invites.length > 0 && (
@@ -283,7 +294,7 @@ export function InviteManager(props: Props) {
                     >
                       {copied === inv.code ? t("invites.copied") : t("hub.admin.join.invites.copy")}
                     </button>
-                    <button type="button" className="btn-small danger" onClick={() => props.onRevokeInvite(inv.code)}>{t("invites.revoke")}</button>
+                    <button type="button" className="btn-small danger" disabled={!may.revoke} title={may.revoke ? undefined : missing("invites.revoke")} onClick={() => props.onRevokeInvite(inv.code)}>{t("invites.revoke")}</button>
                   </span>
                 </div>
               );

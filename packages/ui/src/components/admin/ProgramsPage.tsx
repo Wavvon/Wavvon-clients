@@ -27,7 +27,7 @@ export interface ProgramsActions {
 interface Props {
   /** `roles.manage` on a hub with `apps.needs`: the programs and their needs. */
   actions?: ProgramsActions;
-  /** `invites.manage` on a hub with `invites.bound`: an invite bound to one key. */
+  /** `invites.create` (`invites.manage` on older hubs) on a hub with `invites.bound`: an invite bound to one key. */
   createBoundInvite?: (pubkey: string) => Promise<InviteInfo | void>;
   /** The hub has `apps.boundinvite`: a program seated by its bound invite
    *  skips the application and the approval. */

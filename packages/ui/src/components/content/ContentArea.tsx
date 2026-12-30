@@ -144,7 +144,7 @@ interface Props {
   onPingTyping: () => void;
   onPingDmTyping: () => void;
   onSetPendingAttachments: (items: Attachment[]) => void;
-  onAttachFiles: (files: FileList | null) => void;
+  onAttachFiles: (files: ArrayLike<File> | null) => void;
   onOpenEditDescription: (channel: Channel) => void;
   /** Shows a channel the member hid (`channels.browse`), offered in its header
    *  when they reach it from a link, a search result or a notification. */

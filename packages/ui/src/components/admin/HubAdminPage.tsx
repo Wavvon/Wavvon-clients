@@ -22,6 +22,7 @@ import { OtherHubsPage, type ServerTagsSectionActions, type CrestPolicyActions }
 import { ProgramsPage, type ProgramsActions } from "./ProgramsPage";
 import { OutgoingWebhooksSection, type OutgoingWebhookActions } from "./OutgoingWebhooksSection";
 import { InviteManager, type InviteManagerActions } from "./InviteManager";
+import { invitePermissions } from "../../utils/inviteRoles";
 import { AuditLogSection, type AuditLogSectionActions } from "./AuditLogSection";
 import { BadgesSection, type BadgesSectionActions } from "./BadgesSection";
 import { EntryRequirementsSection, type EntryRequirementsActions } from "./EntryRequirementsSection";
@@ -499,14 +500,16 @@ export function HubAdminPage(props: HubAdminPageProps) {
     ? undefined
     : !props.hubSupports("hub.languages") ? noCap : admin ? noCap : adminOnly;
   const stickers = props.stickersAdmin;
-  const programPerms = [props.programsActions && "roles.manage", props.supportsBoundInvites && "invites.manage"].filter((p): p is string => !!p);
+  const mayInvite = invitePermissions(can);
+  const invitePerms = props.hubSupports("invites.permissions") ? ["invites.create", "invites.revoke"] : ["invites.manage"];
+  const programPerms = [props.programsActions && "roles.manage", props.supportsBoundInvites && invitePerms[0]].filter((p): p is string => !!p);
   const locked: Partial<Record<HubAdminTab, string>> = {
     card: needs("hub.settings") ?? (props.inviteLandingActions ? undefined : noCap),
     behaviour: needs("hub.settings"),
     theme: both(themeReason, languagesReason),
     visibility: both(directoryReason, widgetReason),
     entry: needs("hub.admission"),
-    invites: needs("invites.manage", "hub.settings"),
+    invites: needs(...invitePerms, "hub.settings"),
     survey: needs("surveys.manage"),
     requests: needs("hub.admission", "identity.recovery.approve"),
     members: needs("members.read"),
@@ -526,7 +529,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     channelicons: needs("hub.appearance"),
     alliances: showAlliances ? undefined : needs("alliances.manage", "roles.manage"),
     otherhubs: props.crestPolicyActions ? undefined : needs("hub.settings", "badges.manage"),
-    programs: (props.programsActions && props.canManageRoles) || (can("invites.manage") && props.supportsBoundInvites)
+    programs: (props.programsActions && props.canManageRoles) || (mayInvite.create && props.supportsBoundInvites)
       ? undefined
       : programPerms.length === 0 ? noCap : needs(...programPerms),
     integrations: needs("webhooks.incoming.manage", "webhooks.outgoing.manage"),
@@ -671,7 +674,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
         {section === "programs" && (
           <ProgramsPage
             actions={props.canManageRoles ? props.programsActions : undefined}
-            createBoundInvite={can("invites.manage") && props.supportsBoundInvites
+            createBoundInvite={mayInvite.create && props.supportsBoundInvites
               ? async (pk) => (await props.onCreateInvite(1, null, null, pk)) ?? undefined
               : undefined}
             boundSeatsApproved={!!props.boundSeatsApproved}
@@ -724,8 +727,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
 
-        {section === "invites" && can("invites.manage") && (
+        {section === "invites" && (mayInvite.create || mayInvite.revoke) && (
           <InviteManager
+            may={mayInvite}
             invites={props.invites}
             usedBy={invitesInUse}
             activeHubUrl={props.activeHubUrl}

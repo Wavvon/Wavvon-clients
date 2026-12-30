@@ -8,6 +8,7 @@ import { useListPosition } from "../../hooks/useListPosition";
 import { TypingIndicator } from "../TypingIndicator";
 import { WaveIcon } from "../Icons";
 import { SESSION_STARTED_AT } from "../../utils/activity";
+import { OVERLAY_SELECTOR } from "../../utils/overlay";
 import { toUnixSec } from "@wavvon/core";
 import type { EmojisOf } from "../../hooks/useMessageEmojis";
 
@@ -78,13 +79,6 @@ interface Props {
   onPollUpdate?: (poll: Poll) => void;
   onPollDelete?: (pollId: string) => void;
 }
-
-// Anything open over the channel that an Esc would close first.
-const OVERLAY_SELECTOR = [
-  ".modal-overlay", ".context-menu-overlay", ".reaction-picker-overlay", ".settings-modal-overlay",
-  ".screen-share-picker-overlay", ".hub-drawer-overlay", ".hub-folder-backdrop", ".game-modal-overlay",
-  ".camera-preview-overlay", ".hub-dropdown", '[role="dialog"]', '[role="menu"]', '[role="listbox"]',
-].join(", ");
 
 const tipComponents = {
   strong: createElement("strong"),

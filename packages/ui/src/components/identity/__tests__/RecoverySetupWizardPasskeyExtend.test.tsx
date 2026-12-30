@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { RecoverySetupWizard, type RecoverySetupActions } from "../RecoverySetupWizard";
+import { RecoverySetupWizard, type RecoverySetupActions, type SetupState } from "../RecoverySetupWizard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -14,13 +14,15 @@ describe("a passkey guardian and a home hub added since", () => {
       extendPasskey: vi.fn(async () => undefined),
       registerPasskey: vi.fn(async () => undefined),
       passkeyHubs: vi.fn(async () => ["https://b.example"]),
+      dropTotps: vi.fn(),
       adminHubs: vi.fn(async () => []),
       friendUnavailable: "",
     } as unknown as RecoverySetupActions;
     const host = document.createElement("div");
     document.body.appendChild(host);
-    const root = createRoot(host);
-    await act(async () => {
+    let left: SetupState | null = null;
+    let root = createRoot(host);
+    const draw = (resume?: SetupState) => act(async () => {
       root.render(
         <RecoverySetupWizard
           identityId="id"
@@ -35,10 +37,13 @@ describe("a passkey guardian and a home hub added since", () => {
           }}
           start="guardians"
           actions={actions}
+          resume={resume}
+          onState={(state) => { left = state; }}
           onClose={() => undefined}
         />,
       );
     });
+    await draw();
     const button = (label: string) =>
       [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!;
     act(() => button("identity.wizard.passkey.extend").click());
@@ -50,6 +55,11 @@ describe("a passkey guardian and a home hub added since", () => {
     expect(button("identity.wizard.next").disabled).toBe(true);
     act(() => button("identity.wizard.passkey.check").click());
     await flush();
+    // Left here and found again, with the passkey just registered.
+    act(() => root.unmount());
+    root = createRoot(host);
+    await draw(left!);
+    expect(actions.extendPasskey).toHaveBeenCalledTimes(1);
     act(() => button("identity.wizard.next").click());
     const rows = [...host.querySelectorAll(".recovery-guardian-list li")];
     expect(rows).toHaveLength(1);

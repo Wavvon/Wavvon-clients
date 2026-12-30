@@ -352,8 +352,8 @@ them.
 **Identity is a key-controlled stable id, not an account.** No email, no
 password, no username. One master device holds the controller key and signs a
 sequence-numbered control chain kept on the user's home hubs; linked devices
-hold signed subkey certs; recovery is by guardians the user picks (at least
-two), verified at any home hub. The phrase is one guardian, not the identity
+hold signed subkey certs; recovery is by guardians the user picks (one is
+enough: "simple recovery"), verified at any home hub. The phrase is one guardian, not the identity
 (decisions.md, "Identity control: a stable id, one master device, recovery by
 guardians"). Devices link by QR/code (`createPairingOffer` → claim → the
 master approves after comparing fingerprints, with an idle limit and optional

@@ -1439,6 +1439,12 @@
   "welcome.alliances_label": {
     "note": "Label of the alliances section of the welcome screen."
   },
+  "composer.pasted_image": {
+    "note": "File name given to a picture pasted into a message, without the extension.",
+    "placeholders": {
+      "when": "date and time of the paste, for example 2026-12-30 14.05.09"
+    }
+  },
   "errors.attachments_cap": {
     "note": "Error when the files attached to a message add up to more than the limit.",
     "placeholders": {
@@ -2790,6 +2796,12 @@
       "count": "number of members"
     }
   },
+  "identity.wizard.place.this_device_named": {
+    "note": "Choice of where a recovery guardian is kept: the device in use.",
+    "placeholders": {
+      "name": "name of the device, for example Chrome on Windows"
+    }
+  },
   "errors.hub.cannot_grant": {
     "note": "Refusal when someone gives a role a permission they do not hold.",
     "placeholders": {
@@ -3789,6 +3801,12 @@
       "count": "days"
     }
   },
+  "identity.wizard.not_saved": {
+    "note": "Shown in the recovery setup while something is chosen and not signed. 0 is the last step, with the button Sign and save.",
+    "placeholders": {
+      "count": "steps left before the last one is done"
+    }
+  },
   "identity.wizard.review.summary": {
     "placeholders": {
       "k": "guardians that must agree",
@@ -3808,9 +3826,17 @@
       "reason": "why, a sentence"
     }
   },
-  "identity.wizard.review.single_hub": {
+  "identity.wizard.review.older_hub": {
+    "note": "The reason inside \"This policy can't be saved: …\"",
     "placeholders": {
-      "hub": "a hub address"
+      "hubs": "hub addresses, comma separated",
+      "count": "how many hubs"
+    }
+  },
+  "identity.wizard.warn.hub_alone": {
+    "placeholders": {
+      "hub": "a hub address",
+      "days": "the waiting period"
     }
   },
   "identity.wizard.phrase.word_n": {

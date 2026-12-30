@@ -17,13 +17,13 @@ use wavvon_identity::{
 };
 use wavvon_sdk::recovery::{
     accept_guardian_role, admin_factor, anchor_recovery_policy, approve_as_friend, cancel_recovery,
-    confirm_recovery_totp, decide_admin_recovery, enrol_recovery_totp, friend_factor,
-    friend_guardian, get_recovery_guardians, get_recovery_policy, hub_pubkey,
+    confirm_recovery_totp, decide_admin_recovery, drop_recovery_totp, enrol_recovery_totp,
+    friend_factor, friend_guardian, get_recovery_guardians, get_recovery_policy, hub_pubkey,
     list_admin_recovery_requests, list_recovery_passkeys, lookup_recovery_phrase, passkey_factor,
     phrase_factor, policy_hubs, publish_recovery_policy, put_recovery_friends, put_recovery_policy,
     recovery_policies, replicate_recovery_totp, start_passkey_registration, start_recovery,
     totp_factor, AdminDecision, ApprovalRequest, FriendGuardian, PolicyDraft, RecoveryAttempt,
-    RecoveryPhrase, RecoveryRequestView, StartRecovery,
+    RecoveryPhrase, RecoveryRequestView, RequestState, StartRecovery,
 };
 
 use crate::identity_layer::{
@@ -298,6 +298,21 @@ pub(crate) async fn recovery_save_home_hubs(
     Ok(())
 }
 
+/// Has the authenticator secrets of `policy` copied to the home hubs that lack
+/// them, which would refuse the policy.
+async fn copy_totp_secrets(state: &AppState, policy: &RecoveryPolicy, id: &str, urls: &[String]) {
+    for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
+        for hub in urls {
+            let Some(client) = client_on(state, hub) else {
+                continue;
+            };
+            if let Some(Ok(_)) = bounded(replicate_recovery_totp(&client, id, &f.factor_id)).await {
+                break;
+            }
+        }
+    }
+}
+
 /// After the home hubs change: copy the authenticator secret to the new ones
 /// and sign the policy again over the new list.
 async fn follow_home_hubs(
@@ -312,18 +327,7 @@ async fn follow_home_hubs(
         // The secret is copied from the first home hub that answers: the first
         // in the list may be the one that is down.
         let urls = crate::identity_layer::answering_first(state, urls).await;
-        for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
-            for hub in &urls {
-                let Some(client) = client_on(state, hub) else {
-                    continue;
-                };
-                if let Some(Ok(_)) =
-                    bounded(replicate_recovery_totp(&client, id, &f.factor_id)).await
-                {
-                    break;
-                }
-            }
-        }
+        copy_totp_secrets(state, &policy, id, &urls).await;
         // The user may have signed a policy in the wizard meanwhile: that one
         // is newer than the one being followed and must not be replaced.
         if known_policy_seq(state).await > policy.sequence {
@@ -573,6 +577,19 @@ pub(crate) async fn recovery_confirm_totp(
         .map_err(sdk_err)
 }
 
+/// Takes back an authenticator enrolled in a setup that does not keep it.
+#[tauri::command]
+pub(crate) async fn recovery_drop_totp(
+    factor_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let id = crate::accounts::active_identity_id()?;
+    let client = home_hub_client(&state).await?;
+    drop_recovery_totp(&client, &id, &factor_id)
+        .await
+        .map_err(sdk_err)
+}
+
 /// A passkey guardian: what each home hub holds now, so the registration that
 /// follows can be found.
 #[tauri::command]
@@ -799,14 +816,15 @@ pub(crate) fn recovery_friend_add(friend: FriendGuardian) -> Result<String, Stri
 
 #[derive(Serialize)]
 pub(crate) struct PolicyCheck {
-    /// The hub that could complete a recovery alone, the one refusal a user
-    /// can meet (identity-recovery-guardians.md §4); the frontend words it.
-    single_hub: Option<String>,
-    /// Any other refusal, in the identity crate's words.
+    /// What the identity rules refuse, in their own words.
     refusal: Option<String>,
-    /// The factors as they would be signed: the frontend reads the same-place
+    /// The factors as they would be signed: the frontend reads the
     /// warnings from them with the SDK's `recoveryPolicyWarnings`.
     factors: Vec<Factor>,
+    home_hubs: Vec<PolicyHub>,
+    /// The home hubs without `recovery.simple`, asked only for a policy such a
+    /// hub refuses.
+    older_hubs: Vec<String>,
 }
 
 /// Asks every home hub for `/info` once, so the steps after it pass over a
@@ -838,23 +856,32 @@ pub(crate) async fn recovery_review(
         issued_at: 0,
         signature: String::new(),
     };
-    let (single_hub, refusal) = match candidate.validate() {
-        Ok(()) => (None, None),
-        Err(e) => {
-            let message = e.to_string();
-            match message
-                .strip_prefix("home hub ")
-                .and_then(|rest| rest.split_once(" could reach the threshold alone"))
-            {
-                Some((hub, _)) => (Some(hub.to_string()), None),
-                None => (None, Some(message)),
-            }
-        }
-    };
+    let refusal = candidate.validate().err().map(|e| e.to_string());
+    let mut older_hubs = Vec::new();
+    if refusal.is_none() && (threshold < 2 || candidate.hub_alone().is_some()) {
+        let urls: Vec<String> = d.home_hubs.iter().map(|h| h.url.clone()).collect();
+        let opts = &call_opts(&state);
+        let up = crate::identity_layer::not_down(&urls);
+        let infos =
+            wavvon_sdk::from_every_hub(
+                &up,
+                |h| async move { wavvon_sdk::hub_info(&h, opts).await },
+            )
+            .await;
+        older_hubs = infos
+            .into_iter()
+            .filter(|(_, i)| {
+                i.as_ref()
+                    .is_ok_and(|i| !i.capabilities.iter().any(|c| c == "recovery.simple"))
+            })
+            .map(|(url, _)| url)
+            .collect();
+    }
     Ok(PolicyCheck {
-        single_hub,
         refusal,
         factors: d.factors,
+        home_hubs: d.home_hubs,
+        older_hubs,
     })
 }
 
@@ -920,6 +947,10 @@ pub(crate) async fn recovery_sign(
             .collect::<Vec<_>>(),
     );
     let opts = sign_opts(&state);
+    // With one down, the copying hub would wait on it: the resend does it later.
+    if targets.len() == signed.home_hubs.len() {
+        copy_totp_secrets(&state, &signed, id, &targets).await;
+    }
     // Kept first: the app may close before a hub takes it.
     keep_policy(&signed)?;
     anchor_recovery_policy(&identity, &signed, &targets, None, &opts)
@@ -988,6 +1019,8 @@ pub(crate) async fn recovery_resend_policy(
             let _ = bounded(put_recovery_friends(&client, &id, &friends)).await;
         }
     }
+    let answering = crate::identity_layer::not_down(&home);
+    copy_totp_secrets(&state, &p, &id, &answering).await;
     // The policy as signed, to the hubs named and nowhere else.
     let opts = sign_opts(&state);
     // After the control chain that carries it.
@@ -1233,7 +1266,7 @@ fn attempt_view(a: &RecoveryAttempt, v: Option<&RecoveryRequestView>) -> Attempt
         ),
         wait_ends_at: v.and_then(|v| v.wait_ends_at),
         earlier: a.state().earlier,
-        is_final: v.is_some_and(|v| v.locked || v.earlier),
+        is_final: v.is_some_and(|v| v.state == RequestState::Open && !v.can_be_cancelled()),
         unknown: v.is_none(),
         vouched: v.is_some_and(|v| v.vouch.is_some()),
         fingerprint: wavvon_sdk::pairing::device_fingerprint(a.new_controller()),

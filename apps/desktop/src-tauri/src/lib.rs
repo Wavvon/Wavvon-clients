@@ -501,6 +501,7 @@ pub fn run() {
             recovery::recovery_new_phrase,
             recovery::recovery_enrol_totp,
             recovery::recovery_confirm_totp,
+            recovery::recovery_drop_totp,
             recovery::recovery_start_passkey,
             recovery::recovery_extend_passkey,
             recovery::recovery_register_passkey,

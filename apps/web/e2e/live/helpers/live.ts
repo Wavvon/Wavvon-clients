@@ -79,9 +79,9 @@ export async function chooseHomeHub(page: Page, hubUrl: string = HUB_URL): Promi
   const wizard = page.locator(".recovery-wizard");
   await wizard.getByRole("checkbox", { name: new URL(hubUrl).host }).check();
   await wizard.getByRole("button", { name: "Save home hubs" }).click();
-  // Saving the hubs alone signs the list; the wizard then moves on to guardians,
+  // Saving the hubs alone signs the list; the wizard then moves on to recovery,
   // which the specs leave unset.
-  await expect(wizard.getByRole("heading", { name: "Guardians" })).toBeVisible({ timeout: 20000 });
+  await expect(wizard.getByRole("heading", { name: "Simple recovery" })).toBeVisible({ timeout: 20000 });
   await page.keyboard.press("Escape");
 }
 

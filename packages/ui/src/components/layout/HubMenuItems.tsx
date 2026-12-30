@@ -20,7 +20,7 @@ export interface HubMenuItemsProps {
   isAdmin: boolean;
   /** Holds a permission behind some hub settings page. Falls back to isAdmin. */
   canOpenHubAdmin?: boolean;
-  /** Holds invites.manage: Invite people opens the admin Invites page. Falls back to isAdmin. */
+  /** May also revoke invites: Invite people opens the admin Invites page. Falls back to isAdmin. */
   canOpenHubAdminInvites?: boolean;
   canCreateInvites?: boolean;
   /** `channels.manage`, the hub's gate for creating a channel. Falls back to isAdmin. */
@@ -96,7 +96,7 @@ export function HubMenuItems({
 
   return (
     <>
-      {((canCreateInvites ?? isAdmin) || invitesPage) && (
+      {(canCreateInvites ?? isAdmin) && (
         <button
           className={item}
           onClick={() => {

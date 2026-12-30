@@ -15,6 +15,7 @@ import {
   type Devices,
   type FriendGuardian,
   type RecoveryPolicy,
+  recoveryCancellable,
   type RecoveryRequestView,
   type IdentityKeys,
   deviceFingerprint,
@@ -316,6 +317,7 @@ function recoveryView(v: RecoveryRequestView, policy: RecoveryPolicy | null, run
     waitEndsAt: v.wait_ends_at ?? null,
     provenKinds: kindsOf(policy, v.proven_factor_ids),
     locked: v.locked,
+    cancellable: recoveryCancellable(v),
     earlier: !!v.earlier,
   };
 }

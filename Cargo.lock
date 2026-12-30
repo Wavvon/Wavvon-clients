@@ -6691,9 +6691,8 @@ dependencies = [
 
 [[package]]
 name = "wavvon-identity"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9296700f36db9f6fca85583cbd26732730af69fcb9121cde12499fdba07c3d3c"
+version = "0.11.0"
+source = "git+https://github.com/Wavvon/Wavvon-server?rev=83ec5a4ef4efe1c80d3b3584fa9c08ea34025e69#83ec5a4ef4efe1c80d3b3584fa9c08ea34025e69"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -6717,8 +6716,7 @@ dependencies = [
 [[package]]
 name = "wavvon-sdk"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1edd25e6c9c20810c27496d5f839bad19c2dc1079351a3780e37ea4b254c3dfb"
+source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=2cc79f0e3051979e89709f38eeb6d10a841e32b3#2cc79f0e3051979e89709f38eeb6d10a841e32b3"
 dependencies = [
  "aes-gcm",
  "argon2",

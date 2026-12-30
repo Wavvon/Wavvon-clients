@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-shell";
-import { friendFactor, recoveryPolicyWarnings, type Factor, type FriendGuardian } from "@wavvon/sdk";
+import { friendFactor, type Factor, type FriendGuardian, type PolicyHub } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
+import { reviewPolicy } from "@wavvon/ui";
 import type {
   BackupHint,
   DraftGuardian,
@@ -33,16 +34,16 @@ import {
 // guardians being added (a new phrase, passkey baselines) stay in Rust until
 // the policy is signed.
 
-const noScheme = (u: string) => u.replace(/^https?:\/\//, "");
-
 function guardianArgs(guardians: DraftGuardian[]) {
   return guardians.map((g) => ({ factorId: g.factorId, kind: g.kind }));
 }
 
 interface PolicyCheck {
-  single_hub: string | null;
   refusal: string | null;
   factors: Factor[];
+  home_hubs: PolicyHub[];
+  /** The home hubs without `recovery.simple`, asked only when it matters. */
+  older_hubs: string[];
 }
 
 // ---- the master's setup (identity-control-ux.md §3) ----
@@ -56,6 +57,8 @@ function hubDown(e: unknown): never {
 export function recoverySetupActions(): RecoverySetupActions {
   // The acceptance each friend factor added here was made from.
   const added = new Map<string, unknown>();
+  // Authenticators enrolled here whose secret the hubs hold.
+  const enrolled = new Set<string>();
   const names = (factor: Factor) => (friend: unknown) =>
     !!friend && friendFactor(factor.factor_id, friend as FriendGuardian).public_data[0] === factor.public_data[0];
 
@@ -68,7 +71,19 @@ export function recoverySetupActions(): RecoverySetupActions {
     },
     adminHubs: (urls) => invoke<{ url: string; text: string | null }[]>("recovery_admin_hubs", { urls }),
     newPhrase: () => invoke<{ factorId: string; words: string[] }>("recovery_new_phrase"),
-    enrolTotp: () => invoke<{ factorId: string; otpauthUri: string; secret: string }>("recovery_enrol_totp"),
+    async enrolTotp() {
+      const started = await invoke<{ factorId: string; otpauthUri: string; secret: string }>("recovery_enrol_totp");
+      enrolled.add(started.factorId);
+      return started;
+    },
+    dropTotps(kept) {
+      for (const factorId of enrolled) {
+        if (kept.includes(factorId)) continue;
+        // Tried once: a hub drops by itself, after a day, one no policy names.
+        enrolled.delete(factorId);
+        void invoke("recovery_drop_totp", { factorId }).catch(() => undefined);
+      }
+    },
     async confirmTotp(factorId, code) {
       await invoke("recovery_confirm_totp", { factorId, code });
     },
@@ -104,15 +119,7 @@ export function recoverySetupActions(): RecoverySetupActions {
     },
     async review(guardians, threshold, waitDays): Promise<PolicyReview> {
       const check = await invoke<PolicyCheck>("recovery_review", { guardians: guardianArgs(guardians), threshold, waitDays }).catch(hubDown);
-      // The one refusal a user can meet: a single home hub could complete a
-      // recovery alone (identity-recovery-guardians.md §4). Say what to add.
-      const refusal = check.single_hub
-        ? i18n.t("identity.wizard.review.single_hub", { hub: noScheme(check.single_hub) })
-        : check.refusal;
-      const places = Object.fromEntries(guardians.map((g) => [g.factorId, g.place]));
-      const samePlace = recoveryPolicyWarnings({ threshold, factors: check.factors }, places)
-        .flatMap((w) => (w.kind === "same_place" ? [{ factorIds: w.factorIds, place: w.place }] : []));
-      return { refusal, samePlace };
+      return reviewPolicy(i18n.t, { ...check, threshold }, guardians, async () => check.older_hubs);
     },
     async sign(guardians, threshold, waitDays) {
       // The hubs refuse a policy naming a friend their table does not hold,

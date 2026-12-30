@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fileToCoverDataUrl } from "../../utils/imageFile";
+import { askPicture, pictureErrorKey } from "../PictureEditor";
 import { EditIcon } from "../Icons";
 
 /** What the colour picker starts from when the card has no colour yet. */
@@ -17,6 +17,7 @@ interface Props {
 export function ProfileCoverControls({ accent, hasImage, onAccent, onImage }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,11 +41,13 @@ export function ProfileCoverControls({ accent, hasImage, onAccent, onImage }: Pr
 
   async function pick(file: File | undefined) {
     if (!file) return;
+    setError(null);
     try {
-      onImage(await fileToCoverDataUrl(file));
+      const url = await askPicture(file, "cover");
+      if (url) onImage(url);
     } catch (e) {
-      const code = e instanceof Error ? e.message : "";
-      alert(code === "not_image" ? t("settings.profile.cover.error_not_image") : code === "too_large" ? t("settings.profile.cover.error_too_large") : t("settings.profile.cover.error_load_failed"));
+      setError(t(pictureErrorKey(e)));
+      setOpen(true);
     }
   }
 
@@ -84,6 +87,7 @@ export function ProfileCoverControls({ accent, hasImage, onAccent, onImage }: Pr
           <button type="button" className="btn-small" disabled={!accent && !hasImage} onClick={() => onAccent(null)}>
             {t("settings.profile.cover.clear")}
           </button>
+          {error && <p className="error-text" role="alert">{error}</p>}
         </div>
       )}
     </div>

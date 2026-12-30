@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { identityErrorText } from "../../utils/identityErrorText";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
@@ -9,12 +9,13 @@ import { FriendGuardianEnrol, type FriendGuardianActions } from "./FriendGuardia
 import { HubCardContext } from "../HubCardPopover";
 import { hubErrorText } from "../../utils/hubErrorText";
 import { HubWait } from "./HubWait";
-import { PLACE_KEY, placeText, type GuardianPlace } from "./guardianPlace";
+import { askConfirm } from "../ConfirmDialog";
+import { PLACE_KEY, onPhone, placeText, thisDevicePlace, type GuardianPlace } from "./guardianPlace";
 
 // The recovery setup of identity-control-ux.md §3, master only: home hubs,
-// guardians, how many must agree, the wait, and a review that signs. Every
-// choice is the user's: nothing is preselected but what the published policy
-// already says when editing it.
+// then one screen with one guardian and the wait (simple recovery), or, for the
+// stronger one, guardians, how many must agree, the wait, and a review. Only
+// the wait of a simple recovery is preselected.
 
 /** One step of the flow, run with the busy flag and the error line. */
 type Task = () => Promise<unknown>;
@@ -39,10 +40,15 @@ export interface DraftGuardian {
 }
 
 export interface PolicyReview {
-  /** A rule every hub enforces is broken (one home hub could complete it alone, ...): shown in red, signing is off. */
+  /** A rule the hubs enforce is broken: shown in red, signing is off. */
   refusal: string | null;
   /** Guardians kept in the same place. */
   samePlace: { factorIds: string[]; place: string }[];
+  /** The home hub that could complete a recovery by itself. */
+  hubAlone: string | null;
+  /** Proving every guardian ends the master's cancel. */
+  /** Null when it could not be worked out. */
+  locks: boolean | null;
 }
 
 /** A home hub that offers the hub-admin guardian, and its admins' own words
@@ -62,6 +68,8 @@ export interface RecoverySetupActions {
   newPhrase: () => Promise<{ factorId: string; words: string[] }>;
   enrolTotp: () => Promise<{ factorId: string; otpauthUri: string; secret: string }>;
   confirmTotp: (factorId: string, code: string) => Promise<void>;
+  /** Takes back from the hubs the authenticators enrolled here and not among `kept`. */
+  dropTotps: (kept: string[]) => void;
   /** A new passkey guardian; the app remembers which registrations already existed. */
   startPasskey: () => Promise<string>;
   /** Opens that hub's passkey page (a new tab on web, the system browser on desktop). */
@@ -82,15 +90,47 @@ export interface RecoverySetupActions {
   sign: (guardians: DraftGuardian[], threshold: number, waitDays: number) => Promise<void>;
 }
 
-type Step = "hubs" | "guardians" | "threshold" | "wait" | "review";
+type Step = "hubs" | "simple" | "guardians" | "threshold" | "wait" | "review";
+
+/** How far the enrolment of one guardian has got. */
+interface EnrolProgress {
+  phrase?: { factorId: string; words: string[] };
+  checking?: boolean;
+  totp?: { factorId: string; otpauthUri: string; secret: string };
+  totpDone?: boolean;
+  passkey?: string;
+  registered?: string[];
+  /** Proven, and waiting for the place it is kept in. */
+  ready?: Omit<DraftGuardian, "place" | "label">;
+}
+
+/** Where an unsigned setup stands, to go on from it. */
+export interface SetupState {
+  step: Step;
+  /** Several guardians and how many agree, rather than the one of a simple recovery. */
+  strong: boolean;
+  hubs: string[];
+  guardians: DraftGuardian[];
+  threshold: number | null;
+  waitDays: number | null;
+  /** The guardian being added. */
+  enrolling: GuardianKind | null;
+  /** The signed passkey being registered on more hubs. */
+  extending: DraftGuardian | null;
+  progress: EnrolProgress;
+}
 
 const STEP_KEY = {
   hubs: "identity.wizard.step.hubs",
+  simple: "identity.wizard.step.simple",
   guardians: "identity.wizard.step.guardians",
   threshold: "identity.wizard.step.threshold",
   wait: "identity.wizard.step.wait",
   review: "identity.wizard.step.review",
 } as const satisfies Record<Step, string>;
+const KINDS: GuardianKind[] = ["phrase", "totp", "passkey", "friend", "admin"];
+const SIMPLE_KINDS: GuardianKind[] = ["passkey", "phrase", "totp", "friend", "admin"];
+const SIMPLE_WAIT_DAYS = 3;
 const CARD_KEY = {
   phrase: { title: GUARDIAN_KIND_TITLE_KEY.phrase, body: "identity.wizard.card.phrase.body" },
   totp: { title: GUARDIAN_KIND_TITLE_KEY.totp, body: "identity.wizard.card.totp.body" },
@@ -101,13 +141,15 @@ const CARD_KEY = {
 
 interface Props {
   identityId: string;
+  /** This device's name, offered as a place to keep a guardian. */
+  deviceLabel: string;
   /** Hubs the identity has joined, offered as home hubs. */
   joined: HubOption[];
   /** The current home hubs. */
   homeHubs: string[];
   /** The published policy, when editing it. */
   policy: RecoveryPolicyView | null;
-  /** Where to start: "hubs" for a first setup or "Choose a home hub", "guardians" for a change. */
+  /** Where to start: "hubs" for "Choose a home hub", "simple" for one guardian, "guardians" for several. */
   start: Step;
   /** Opens the enrolment of one kind straight away (Regenerate phrase, Replace). */
   openKind?: GuardianKind;
@@ -116,6 +158,10 @@ interface Props {
   /** A passkey guardian to register on the new home hubs straight away. */
   extend?: string;
   actions: RecoverySetupActions;
+  /** A setup left unsigned, to go on with. */
+  resume?: SetupState;
+  /** What is chosen and not signed yet; null while nothing is. */
+  onState?: (state: SetupState | null) => void;
   onClose: () => void;
 }
 
@@ -150,10 +196,10 @@ function onHubs(list: DraftGuardian[], hubs: string[]): DraftGuardian[] {
   });
 }
 
-export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, start, openKind, drop, extend, actions, onClose }: Props) {
+export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs, policy, start, openKind, drop, extend, actions, resume, onState, onClose }: Props) {
   const { t } = useTranslation();
-  const [step, setStep] = useState<Step>(start);
-  const [hubs, setHubs] = useState<string[]>(homeHubs.map(clean));
+  const [step, setStep] = useState<Step>(resume?.step ?? start);
+  const [hubs, setHubs] = useState<string[]>(resume?.hubs ?? homeHubs.map(clean));
   const [savedHubs, setSavedHubs] = useState<string[]>(homeHubs.map(clean));
   const [address, setAddress] = useState("");
   // A hub typed by address that is being joined through the app's own join
@@ -161,7 +207,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   const [joining, setJoining] = useState<string | null>(null);
   const hubCard = useContext(HubCardContext);
   const [guardians, setGuardians] = useState<DraftGuardian[]>(() =>
-    onHubs(
+    onHubs(resume?.guardians ??
       (policy?.guardians ?? [])
         .filter((g) => g.factorId !== drop)
         .map((g) => ({ factorId: g.factorId, kind: g.kind, label: g.label, place: g.place, addedAt: g.addedAt, passkeyHubs: g.passkeyHubs, friendId: g.friendId, adminHubUrl: g.adminHubUrl })),
@@ -176,11 +222,23 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
       return next.length === list.length && next.every((g, i) => g === list[i]) ? list : next;
     });
   }, [savedHubs]);
-  const [threshold, setThreshold] = useState<number | null>(policy?.threshold ?? null);
-  const [waitDays, setWaitDays] = useState<number | null>(policy?.waitDays ?? null);
-  const [enrolling, setEnrolling] = useState<GuardianKind | null>(openKind ?? null);
+  const [strong, setStrong] = useState(resume?.strong ?? (start === "guardians" || guardians.length > 1));
+  const [threshold, setThreshold] = useState<number | null>(resume ? resume.threshold : policy?.threshold ?? null);
+  const [waitDays, setWaitDays] = useState<number | null>(resume ? resume.waitDays : policy?.waitDays ?? null);
+  const k = strong ? threshold : 1;
+  const days = waitDays ?? (strong ? null : SIMPLE_WAIT_DAYS);
+  const [enrolling, setEnrolling] = useState<GuardianKind | null>(resume ? resume.enrolling : openKind ?? null);
+  const [progress, setProgress] = useState<EnrolProgress>(resume?.progress ?? {});
+  const [attempt, setAttempt] = useState(0);
+  const advance = (next: EnrolProgress) => setProgress((p) => ({ ...p, ...next }));
+  function enrol(kind: GuardianKind | null, extend: DraftGuardian | null = null) {
+    setProgress({});
+    setAttempt((n) => n + 1);
+    setEnrolling(kind);
+    setExtending(extend);
+  }
   // A passkey guardian being registered on home hubs added since it was made.
-  const [extending, setExtending] = useState<DraftGuardian | null>(() => (extend ? guardians.find((g) => g.factorId === extend) ?? null : null));
+  const [extending, setExtending] = useState<DraftGuardian | null>(() => (resume ? resume.extending : guardians.find((g) => g.factorId === extend) ?? null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<PolicyReview | null>(null);
@@ -188,7 +246,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   const [adminUnknown, setAdminUnknown] = useState<string | null>(null);
 
   useEffect(() => {
-    if (step !== "guardians" || !savedHubs.length) return;
+    if ((step !== "guardians" && step !== "simple") || !savedHubs.length) return;
     let stale = false;
     actions.adminHubs(savedHubs).then(
       (h) => { if (!stale) { setAdminOffered(h); setAdminUnknown(null); } },
@@ -197,18 +255,52 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
     return () => { stale = true; };
   }, [step, savedHubs]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const reviewing = k !== null && days !== null && guardians.length > 0 && (step === "review" || (step === "simple" && !enrolling && !extending));
   useEffect(() => {
-    if (step !== "review" || threshold === null || waitDays === null) return;
-    let stale = false;
     setReview(null);
-    actions.review(guardians, threshold, waitDays).then((r) => { if (!stale) setReview(r); }, (e) => { if (!stale) setReview({ refusal: errText(e), samePlace: [] }); });
+    if (!reviewing || k === null || days === null) return;
+    let stale = false;
+    actions.review(guardians, k, days).then((r) => { if (!stale) setReview(r); }, (e) => { if (!stale) setReview({ refusal: errText(e), samePlace: [], hubAlone: null, locks: null }); });
     return () => { stale = true; };
-  }, [step, guardians, threshold, waitDays]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reviewing, savedHubs, guardians, k, days]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // K stays within 2..guardians as guardians come and go.
+  // A cancelled, removed or replaced authenticator leaves its secret on the hubs.
+  const idle = !enrolling && !extending;
+  useEffect(() => {
+    if (idle) actions.dropTotps(guardians.map((g) => g.factorId));
+  }, [idle, guardians]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // K stays within 1..guardians as guardians come and go.
   useEffect(() => {
     if (threshold !== null && threshold > guardians.length) setThreshold(null);
   }, [guardians.length, threshold]);
+
+  // Against the policy as it was at the start: signing changes the published one.
+  const [signed] = useState(() => ({
+    guardians: (policy?.guardians ?? []).map((g) => g.factorId).join(),
+    threshold: policy?.threshold ?? null,
+    waitDays: policy?.waitDays ?? null,
+  }));
+  const [extended, setExtended] = useState(false);
+  const started = (!!enrolling || !!extending) && Object.keys(progress).length > 0;
+  const unsigned = !!resume || extended || started || guardians.map((g) => g.factorId).join() !== signed.guardians || (!!policy && (k !== signed.threshold || days !== signed.waitDays));
+  const report = useRef(onState);
+  report.current = onState;
+  useEffect(() => {
+    report.current?.(unsigned ? { step, strong, hubs, guardians, threshold, waitDays, enrolling: started ? enrolling : null, extending: started ? extending : null, progress: started ? progress : {} } : null);
+  }, [unsigned, step, strong, hubs, guardians, threshold, waitDays, started, enrolling, extending, progress]);
+
+  const chooser: Step = strong ? "guardians" : "simple";
+  function goStrong(on: boolean) {
+    setStrong(on);
+    setStep(on ? "guardians" : "simple");
+  }
+
+  async function cancel() {
+    if (unsigned && !(await askConfirm({ title: t("identity.wizard.discard.title"), body: t("identity.wizard.discard.body"), confirmLabel: t("identity.wizard.discard.confirm"), danger: true }))) return;
+    actions.dropTotps([]);
+    onClose();
+  }
 
   async function saveHubs() {
     setBusy(true);
@@ -216,7 +308,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
     try {
       await actions.saveHomeHubs(hubs);
       setSavedHubs(hubs);
-      setStep("guardians");
+      setStep(chooser);
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -225,11 +317,11 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   }
 
   async function sign() {
-    if (threshold === null || waitDays === null) return;
+    if (k === null || days === null) return;
     setBusy(true);
     setError(null);
     try {
-      await actions.sign(guardians, threshold, waitDays);
+      await actions.sign(guardians, k, days);
       onClose();
     } catch (e) {
       setError(errText(e));
@@ -240,7 +332,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
 
   function added(g: DraftGuardian) {
     setGuardians((list) => [...list.filter((x) => x.factorId !== g.factorId), { ...g, addedAt: g.addedAt ?? Math.floor(Date.now() / 1000) }]);
-    setEnrolling(null);
+    enrol(null);
   }
 
   useEffect(() => {
@@ -273,7 +365,124 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
 
   const guardianName = (g: DraftGuardian) => g.label || t(GUARDIAN_KIND_KEY[g.kind]);
   const hubsDirty = hubs.length !== savedHubs.length || hubs.some((h) => !savedHubs.includes(h));
-  const steps: Step[] = ["hubs", "guardians", "threshold", "wait", "review"];
+  const steps: Step[] = strong ? ["hubs", "guardians", "threshold", "wait", "review"] : ["hubs", "simple"];
+  const stepsLeft = steps.length - 1 - steps.indexOf(step);
+
+  const guardianList = guardians.length > 0 && (
+      <ul className="recovery-guardian-list">
+        {guardians.map((g) => (
+          <li key={g.factorId}>
+            <span>
+              <strong>{g.label || t(GUARDIAN_KIND_TITLE_KEY[g.kind])}</strong>
+              {g.label && <span className="muted"> · {t(GUARDIAN_KIND_KEY[g.kind])}</span>}
+              {g.place && <span className="muted"> · {t("identity.guardian.kept", { place: placeText(t, g.place) })}</span>}
+            {g.adminHubUrl && <span className="muted"> · {hostOf(g.adminHubUrl)}</span>}
+              {g.kind === "passkey" && g.passkeyHubs && (
+                <span className="muted"> · {t("identity.guardian.passkey_hubs", { count: g.passkeyHubs.length, total: savedHubs.length })}</span>
+              )}
+            </span>
+            <span className="st-actions">
+              {g.kind === "passkey" && g.passkeyHubs && savedHubs.some((h) => !g.passkeyHubs!.includes(h)) && (
+                <button type="button" className="btn-small" disabled={!!enrolling || !!extending} onClick={() => enrol(null, g)}>
+                  {t("identity.wizard.passkey.extend")}
+                </button>
+              )}
+              <button type="button" className="btn-small" onClick={() => { setGuardians(guardians.filter((x) => x.factorId !== g.factorId)); enrol(g.kind); }}>
+                {t("identity.guardian.replace")}
+              </button>
+              <button type="button" className="btn-small" onClick={() => setGuardians(guardians.filter((x) => x.factorId !== g.factorId))}>
+                {t("identity.guardian.remove")}
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+
+  const enrolPanel = extending ? (
+      <EnrolGuardian
+        key={attempt}
+        deviceLabel={deviceLabel}
+        kind="passkey"
+        identityId={identityId}
+        homeHubs={savedHubs}
+        adminOffered={[]}
+        actions={actions}
+        extend={extending}
+        progress={progress}
+        onProgress={advance}
+        onAdded={(g) => { added(g); setExtended(true); }}
+        onCancel={() => enrol(null)}
+      />
+    ) : enrolling ? (
+      <EnrolGuardian
+        key={attempt}
+        deviceLabel={deviceLabel}
+        kind={enrolling}
+        identityId={identityId}
+        homeHubs={savedHubs}
+        adminOffered={adminOffered ?? []}
+        friendsInPolicy={guardians.flatMap((g) => (g.kind === "friend" && g.friendId ? [g.friendId] : []))}
+        actions={actions}
+        noPlace={!strong}
+        progress={progress}
+        onProgress={advance}
+        onAdded={added}
+        onCancel={() => enrol(null)}
+      />
+    ) : (
+      <div className="recovery-kind-cards">
+        {(strong ? KINDS : SIMPLE_KINDS).map((kind) => {
+          const reason =
+            kind === "admin" && adminOffered !== null && adminOffered.length === 0 ? (adminUnknown ?? t("identity.wizard.admin.none"))
+            : kind === "friend" ? actions.friendUnavailable
+            : kind === "phrase" && guardians.some((g) => g.kind === "phrase") ? t("identity.wizard.phrase.one")
+            : null;
+          return (
+            <button key={kind} type="button" className="recovery-kind-card" disabled={!!reason} onClick={() => enrol(kind)}>
+              <strong>{t(CARD_KEY[kind].title)}</strong>
+            {!strong && kind === "passkey" && <span className="recovery-kind-tag">{t("identity.wizard.simple.recommended")}</span>}
+              <span className="muted">{reason ?? t(!strong && kind === "passkey" ? "identity.wizard.simple.passkey" : CARD_KEY[kind].body)}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+
+  const warnings = (
+    <>
+      {review?.hubAlone && <p className="identity-warning-text">{t("identity.wizard.warn.hub_alone", { hub: review.hubAlone, days: days ?? 1 })}</p>}
+      {guardians.length === 1 && <p className="identity-warning-text">{t("identity.wizard.warn.single")}</p>}
+      {review?.locks === false && <p className="identity-warning-text">{t("identity.wizard.warn.never_locks")}</p>}
+      {review?.locks && k === guardians.length && <p className="identity-warning-text">{t("identity.wizard.threshold.all")}</p>}
+      {review?.samePlace.map((w) => (
+        <p key={w.place} className="identity-warning-text">
+          {t("identity.wizard.review.same_place", {
+            list: w.factorIds.map((id) => { const g = guardians.find((x) => x.factorId === id); return g ? guardianName(g) : id; }).join(", "),
+            // The SDK compares places in lower case, and answers so.
+            place: placeText(t, guardians.find((g) => g.factorId === w.factorIds[0])?.place ?? w.place),
+          })}
+        </p>
+      ))}
+      {review?.refusal && <p className="error-text" role="alert">{t("identity.wizard.review.refused", { reason: review.refusal })}</p>}
+      {(busy || (reviewing && !review)) && <HubWait />}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
+    </>
+  );
+  const signButton = (
+    <button type="button" className="btn-small btn-primary" disabled={busy || !reviewing || !review || !!review.refusal} onClick={() => void sign()}>
+      {t("identity.wizard.review.sign")}
+    </button>
+  );
+  const waitChoices = (
+    <div className="recovery-choice-row" role="radiogroup" aria-label={t("identity.wizard.wait.title")}>
+      {WAIT_DAY_CHOICES.map((d) => (
+        <label key={d} className="recovery-choice">
+          <input type="radio" name="recovery-wait" checked={days === d} onChange={() => setWaitDays(d)} /> {t("identity.wizard.wait.days", { count: d })}
+        </label>
+      ))}
+    </div>
+  );
 
   return (
     <div className="recovery-wizard" role="dialog" aria-label={t("identity.wizard.title")}>
@@ -282,6 +491,10 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
           <li key={s} className={s === step ? "current" : undefined}>{i + 1}. {t(STEP_KEY[s])}</li>
         ))}
       </ol>
+
+      {unsigned && (
+        <p className="identity-warning-text" role="status">{t("identity.wizard.not_saved", { count: stepsLeft })}</p>
+      )}
 
       {step === "hubs" && (
         <section>
@@ -329,9 +542,9 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
           )}
           {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
           <div className="st-actions">
-            <button type="button" className="btn-small" onClick={onClose}>{t("modal.cancel")}</button>
+            <button type="button" className="btn-small" onClick={() => void cancel()}>{t("modal.cancel")}</button>
             {!hubsDirty && savedHubs.length > 0 ? (
-              <button type="button" className="btn-small btn-primary" onClick={() => setStep("guardians")}>{t("identity.wizard.next")}</button>
+              <button type="button" className="btn-small btn-primary" onClick={() => setStep(chooser)}>{t("identity.wizard.next")}</button>
             ) : (
               <button type="button" className="btn-small btn-primary" disabled={busy || hubs.length === 0} onClick={() => void saveHubs()}>
                 {t("identity.wizard.hubs.save")}
@@ -341,88 +554,49 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
         </section>
       )}
 
+      {step === "simple" && (
+        <section>
+          <h2>{t("identity.wizard.simple.title")}</h2>
+          <p className="st-lead">{t("identity.wizard.simple.lead")}</p>
+          {guardianList}
+          {(enrolling || extending || guardians.length === 0) && enrolPanel}
+          {!enrolling && !extending && (
+            <>
+              <h3>{t("identity.wizard.wait.title")}</h3>
+              <p className="muted">{t("identity.wizard.simple.wait")}</p>
+              {waitChoices}
+              {warnings}
+              <div className="st-actions">
+                <button type="button" className="btn-small" onClick={() => void cancel()}>{t("modal.cancel")}</button>
+                <button type="button" className="btn-small" onClick={() => setStep("hubs")}>{t("identity.wizard.back")}</button>
+                {signButton}
+              </div>
+              <div className="recovery-stronger">
+                <span className="muted">{t("identity.wizard.simple.stronger_body")}</span>
+                <button type="button" className="btn-small" disabled={busy} onClick={() => goStrong(true)}>{t("identity.wizard.simple.stronger")}</button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
       {step === "guardians" && (
         <section>
           <h2>{t("identity.wizard.guardians.title")}</h2>
           <p className="st-lead">{t("identity.wizard.guardians.lead")}</p>
-          {guardians.length > 0 && (
-            <ul className="recovery-guardian-list">
-              {guardians.map((g) => (
-                <li key={g.factorId}>
-                  <span>
-                    <strong>{g.label || t(GUARDIAN_KIND_TITLE_KEY[g.kind])}</strong>
-                    {g.label && <span className="muted"> · {t(GUARDIAN_KIND_KEY[g.kind])}</span>}
-                    {g.place && <span className="muted"> · {t("identity.guardian.kept", { place: placeText(t, g.place) })}</span>}
-                  {g.adminHubUrl && <span className="muted"> · {hostOf(g.adminHubUrl)}</span>}
-                    {g.kind === "passkey" && g.passkeyHubs && (
-                      <span className="muted"> · {t("identity.guardian.passkey_hubs", { count: g.passkeyHubs.length, total: savedHubs.length })}</span>
-                    )}
-                  </span>
-                  <span className="st-actions">
-                    {g.kind === "passkey" && g.passkeyHubs && savedHubs.some((h) => !g.passkeyHubs!.includes(h)) && (
-                      <button type="button" className="btn-small" disabled={!!enrolling || !!extending} onClick={() => setExtending(g)}>
-                        {t("identity.wizard.passkey.extend")}
-                      </button>
-                    )}
-                    <button type="button" className="btn-small" onClick={() => { setGuardians(guardians.filter((x) => x.factorId !== g.factorId)); setEnrolling(g.kind); }}>
-                      {t("identity.guardian.replace")}
-                    </button>
-                    <button type="button" className="btn-small" onClick={() => setGuardians(guardians.filter((x) => x.factorId !== g.factorId))}>
-                      {t("identity.guardian.remove")}
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {extending ? (
-            <EnrolGuardian
-              kind="passkey"
-              identityId={identityId}
-              homeHubs={savedHubs}
-              adminOffered={[]}
-              actions={actions}
-              extend={extending}
-              onAdded={(g) => { added(g); setExtending(null); }}
-              onCancel={() => setExtending(null)}
-            />
-          ) : enrolling ? (
-            <EnrolGuardian
-              kind={enrolling}
-              identityId={identityId}
-              homeHubs={savedHubs}
-              adminOffered={adminOffered ?? []}
-              friendsInPolicy={guardians.flatMap((g) => (g.kind === "friend" && g.friendId ? [g.friendId] : []))}
-              actions={actions}
-              onAdded={added}
-              onCancel={() => setEnrolling(null)}
-            />
-          ) : (
-            <div className="recovery-kind-cards">
-              {(["phrase", "totp", "passkey", "friend", "admin"] as GuardianKind[]).map((kind) => {
-                const reason =
-                  kind === "admin" && adminOffered !== null && adminOffered.length === 0 ? (adminUnknown ?? t("identity.wizard.admin.none"))
-                  : kind === "friend" ? actions.friendUnavailable
-                  : kind === "phrase" && guardians.some((g) => g.kind === "phrase") ? t("identity.wizard.phrase.one")
-                  : null;
-                return (
-                  <button key={kind} type="button" className="recovery-kind-card" disabled={!!reason} onClick={() => setEnrolling(kind)}>
-                    <strong>{t(CARD_KEY[kind].title)}</strong>
-                    <span className="muted">{reason ?? t(CARD_KEY[kind].body)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {guardianList}
+          {enrolPanel}
 
           {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
           {/* Adding one has its own Back or Cancel. */}
           {!enrolling && !extending && (
             <>
               <div className="st-actions">
-                <button type="button" className="btn-small" onClick={onClose}>{t("modal.cancel")}</button>
-                {start === "hubs" && <button type="button" className="btn-small" onClick={() => setStep("hubs")}>{t("identity.wizard.back")}</button>}
+                <button type="button" className="btn-small" onClick={() => void cancel()}>{t("modal.cancel")}</button>
+                {start !== "guardians" && <button type="button" className="btn-small" onClick={() => setStep("hubs")}>{t("identity.wizard.back")}</button>}
+                <button type="button" className="btn-small" disabled={guardians.length > 1} title={guardians.length > 1 ? t("identity.wizard.simple.one_only") : undefined} onClick={() => goStrong(false)}>
+                  {t("identity.wizard.simple.title")}
+                </button>
                 <button type="button" className="btn-small btn-primary" disabled={guardians.length < 2 || !!enrolling} onClick={() => setStep("threshold")}>
                   {t("identity.wizard.next")}
                 </button>
@@ -438,15 +612,12 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
           <h2>{t("identity.wizard.threshold.title")}</h2>
           <p className="st-lead">{t("identity.wizard.threshold.lead", { count: guardians.length })}</p>
           <div className="recovery-choice-row" role="radiogroup" aria-label={t("identity.wizard.threshold.title")}>
-            {Array.from({ length: Math.max(0, guardians.length - 1) }, (_, i) => i + 2).map((k) => (
+            {Array.from({ length: guardians.length }, (_, i) => i + 1).map((k) => (
               <label key={k} className="recovery-choice">
                 <input type="radio" name="recovery-k" checked={threshold === k} onChange={() => setThreshold(k)} /> {k}
               </label>
             ))}
           </div>
-          {threshold !== null && threshold === guardians.length && (
-            <p className="identity-warning-text">{t("identity.wizard.threshold.all")}</p>
-          )}
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={() => setStep("guardians")}>{t("identity.wizard.back")}</button>
             <button type="button" className="btn-small btn-primary" disabled={threshold === null} onClick={() => setStep("wait")}>{t("identity.wizard.next")}</button>
@@ -458,13 +629,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
         <section>
           <h2>{t("identity.wizard.wait.title")}</h2>
           <p className="st-lead">{t("identity.wizard.wait.lead")}</p>
-          <div className="recovery-choice-row" role="radiogroup" aria-label={t("identity.wizard.wait.title")}>
-            {WAIT_DAY_CHOICES.map((d) => (
-              <label key={d} className="recovery-choice">
-                <input type="radio" name="recovery-wait" checked={waitDays === d} onChange={() => setWaitDays(d)} /> {t("identity.wizard.wait.days", { count: d })}
-              </label>
-            ))}
-          </div>
+          {waitChoices}
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={() => setStep("threshold")}>{t("identity.wizard.back")}</button>
             <button type="button" className="btn-small btn-primary" disabled={waitDays === null} onClick={() => setStep("review")}>{t("identity.wizard.next")}</button>
@@ -487,23 +652,10 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
               </li>
             ))}
           </ul>
-          {threshold === guardians.length && <p className="identity-warning-text">{t("identity.wizard.threshold.all")}</p>}
-          {review?.samePlace.map((w) => (
-            <p key={w.place} className="identity-warning-text">
-              {t("identity.wizard.review.same_place", {
-                list: w.factorIds.map((id) => { const g = guardians.find((x) => x.factorId === id); return g ? guardianName(g) : id; }).join(", "),
-                place: placeText(t, w.place),
-              })}
-            </p>
-          ))}
-          {review?.refusal && <p className="error-text" role="alert">{t("identity.wizard.review.refused", { reason: review.refusal })}</p>}
-          {(!review || busy) && <HubWait />}
-          {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
+          {warnings}
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={() => setStep("wait")}>{t("identity.wizard.back")}</button>
-            <button type="button" className="btn-small btn-primary" disabled={busy || !review || !!review.refusal} onClick={() => void sign()}>
-              {t("identity.wizard.review.sign")}
-            </button>
+            {signButton}
           </div>
         </section>
       )}
@@ -515,19 +667,23 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
 
 const PLACES = Object.keys(PLACE_KEY) as GuardianPlace[];
 
-function WhereKept({ onDone, onCancel }: { onDone: (place: string, label: string) => void; onCancel: () => void }) {
+function WhereKept({ deviceLabel, onDone, onCancel }: { deviceLabel: string; onDone: (place: string, label: string) => void; onCancel: () => void }) {
   const { t } = useTranslation();
-  const [choice, setChoice] = useState<GuardianPlace | null>(null);
+  const [choice, setChoice] = useState<GuardianPlace | "this_device" | null>(null);
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const needsName = choice === "password_manager" || choice === "elsewhere";
-  const place = choice ? (needsName ? name.trim() : choice) : "";
+  const place = !choice ? "" : needsName ? name.trim() : choice === "this_device" ? thisDevicePlace(deviceLabel) : choice;
   return (
     <div className="recovery-where">
       <h3>{t("identity.wizard.place.title")}</h3>
       <p className="muted">{t("identity.wizard.place.lead")}</p>
       <div className="recovery-choice-row" role="radiogroup" aria-label={t("identity.wizard.place.title")}>
-        {PLACES.map((p) => (
+        <label className="recovery-choice">
+          <input type="radio" name="recovery-place" checked={choice === "this_device"} onChange={() => setChoice("this_device")} />{" "}
+          {deviceLabel ? t("identity.wizard.place.this_device_named", { name: deviceLabel }) : t("identity.page.this_device")}
+        </label>
+        {PLACES.filter((p) => p !== "this_phone" || !onPhone()).map((p) => (
           <label key={p} className="recovery-choice">
             <input type="radio" name="recovery-place" checked={choice === p} onChange={() => setChoice(p)} /> {t(PLACE_KEY[p])}
           </label>
@@ -573,6 +729,7 @@ function pickThree(n: number): number[] {
 interface EnrolProps {
   kind: GuardianKind;
   identityId: string;
+  deviceLabel: string;
   homeHubs: string[];
   adminOffered: AdminGuardianHub[];
   /** Friends already in the policy: the picker leaves them out. */
@@ -580,6 +737,10 @@ interface EnrolProps {
   actions: RecoverySetupActions;
   onAdded: (g: DraftGuardian) => void;
   onCancel: () => void;
+  progress: EnrolProgress;
+  onProgress: (next: EnrolProgress) => void;
+  /** The only guardian: where it is kept warns of nothing, so it is not asked. */
+  noPlace?: boolean;
   /** A passkey guardian already in the policy, registered on the home hubs it does not cover yet. */
   extend?: DraftGuardian;
 }
@@ -598,24 +759,16 @@ function EnrolGuardian(props: EnrolProps) {
   return <EnrolOwn {...props} />;
 }
 
-function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, onCancel, extend }: EnrolProps) {
+function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actions, onAdded, onCancel, progress, onProgress, extend, noPlace }: EnrolProps) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState<Omit<DraftGuardian, "place" | "label"> | null>(null);
+  const { phrase, checking, totp, totpDone, passkey, ready, registered = extend?.passkeyHubs ?? [] } = progress;
+  const setReady = (g: Omit<DraftGuardian, "place" | "label">) => (noPlace ? onAdded(g) : onProgress({ ready: g }));
 
-  // phrase
-  const [phrase, setPhrase] = useState<{ factorId: string; words: string[] } | null>(null);
-  const [checking, setChecking] = useState(false);
   const asked = useMemo(() => (phrase ? pickThree(phrase.words.length) : []), [phrase]);
   const [typed, setTyped] = useState<string[]>(["", "", ""]);
-  // totp
-  const [totp, setTotp] = useState<{ factorId: string; otpauthUri: string; secret: string } | null>(null);
   const [code, setCode] = useState("");
-  const [totpDone, setTotpDone] = useState(false);
-  // passkey
-  const [passkey, setPasskey] = useState<string | null>(null);
-  const [registered, setRegistered] = useState<string[]>(extend?.passkeyHubs ?? []);
 
   /** Runs one step with the busy flag and the error line; false when it failed. */
   function run(f: Task) {
@@ -631,14 +784,15 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
 
 
   useEffect(() => {
-    if (kind === "phrase") void run(async () => setPhrase(await actions.newPhrase()));
-    if (kind === "totp") void run(async () => setTotp(await actions.enrolTotp()));
-    if (kind === "passkey" && extend) void run(async () => { await actions.extendPasskey(extend.factorId); setPasskey(extend.factorId); });
-    else if (kind === "passkey") void run(async () => setPasskey(await actions.startPasskey()));
+    if (Object.keys(progress).length) return;
+    if (kind === "phrase") void run(async () => onProgress({ phrase: await actions.newPhrase() }));
+    if (kind === "totp") void run(async () => onProgress({ totp: await actions.enrolTotp() }));
+    if (kind === "passkey" && extend) void run(async () => { await actions.extendPasskey(extend.factorId); onProgress({ passkey: extend.factorId }); });
+    else if (kind === "passkey") void run(async () => onProgress({ passkey: await actions.startPasskey() }));
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (ready) {
-    return <WhereKept onCancel={onCancel} onDone={(place, label) => onAdded({ ...ready, place, label: label || undefined })} />;
+    return <WhereKept deviceLabel={deviceLabel} onCancel={onCancel} onDone={(place, label) => onAdded({ ...ready, place, label: label || undefined })} />;
   }
 
   return (
@@ -658,7 +812,7 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
           </ul>
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={onCancel}>{t("modal.cancel")}</button>
-            <button type="button" className="btn-small btn-primary" onClick={() => setChecking(true)}>{t("identity.wizard.phrase.written")}</button>
+            <button type="button" className="btn-small btn-primary" onClick={() => onProgress({ checking: true })}>{t("identity.wizard.phrase.written")}</button>
           </div>
         </>
       )}
@@ -678,7 +832,7 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
             </label>
           ))}
           <div className="st-actions">
-            <button type="button" className="btn-small" onClick={() => setChecking(false)}>{t("identity.wizard.back")}</button>
+            <button type="button" className="btn-small" onClick={() => onProgress({ checking: false })}>{t("identity.wizard.back")}</button>
             <button
               type="button"
               className="btn-small btn-primary"
@@ -712,7 +866,7 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
               type="button"
               className="btn-small btn-primary"
               disabled={busy || code.length !== 6}
-              onClick={() => void run(async () => { await actions.confirmTotp(totp.factorId, code); setTotpDone(true); })}
+              onClick={() => void run(async () => { await actions.confirmTotp(totp.factorId, code); onProgress({ totpDone: true }); })}
             >
               {t("identity.wizard.totp.confirm")}
             </button>
@@ -723,6 +877,7 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
         <>
           <p className="identity-warning-text">{t("identity.wizard.totp.replicated")}</p>
           <div className="st-actions">
+            <button type="button" className="btn-small" onClick={onCancel}>{t("modal.cancel")}</button>
             <button type="button" className="btn-small btn-primary" onClick={() => setReady({ factorId: totp.factorId, kind: "totp" })}>{t("identity.wizard.next")}</button>
           </div>
         </>
@@ -750,7 +905,7 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
               disabled={busy}
               onClick={() => void run(async () => {
                 const fresh = await actions.passkeyHubs(passkey);
-                setRegistered([...new Set([...(extend?.passkeyHubs ?? []), ...fresh])]);
+                onProgress({ registered: [...new Set([...(extend?.passkeyHubs ?? []), ...fresh])] });
               })}
             >
               {t("identity.wizard.passkey.check")}

@@ -76,7 +76,7 @@ test("the guardians replaced a moment ago still recover the identity", async ({ 
     await openIdentity(page);
     const wizard = page.getByRole("dialog", { name: "Set up recovery" });
     await page.getByRole("button", { name: "Set up recovery" }).first().click();
-    await wizard.getByRole("button", { name: "Next" }).click();
+    await wizard.getByRole("button", { name: "Stronger recovery" }).click();
     await wizard.getByRole("button", { name: /^Recovery phrase/ }).click();
     const oldWords = await enrolPhrase(wizard);
     await wizard.getByRole("button", { name: /^Authenticator app/ }).click();

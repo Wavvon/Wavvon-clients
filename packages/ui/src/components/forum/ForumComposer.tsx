@@ -9,6 +9,7 @@ import { EmojiPicker } from "../content/EmojiPicker";
 import type { ForumActions } from "./ForumView";
 import { CloseIcon } from "../Icons";
 import { hubErrorText } from "../../utils/hubErrorText";
+import { usePasteFiles } from "../../hooks/usePasteFiles";
 
 // 5 text rows at the --leading-normal line-height (1.5 * 14px).
 const COMPOSER_MIN_HEIGHT = 5 * 21;
@@ -49,11 +50,16 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, forumRe
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channelId, actions.listTags]);
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const picked = Array.from(e.target.files ?? []);
-    if (!picked.length) return;
+  function addFiles(picked: File[]) {
     const next = picked.map((f) => ({ file: f, objectUrl: URL.createObjectURL(f) }));
     setPendingFiles((prev) => [...prev, ...next]);
+  }
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pasteRefused = usePasteFiles(rootRef, canAttach && actions.uploadAttachment ? addFiles : undefined, t("errors.hub_too_old"));
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    addFiles(Array.from(e.target.files ?? []));
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
@@ -93,7 +99,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, forumRe
   }
 
   return (
-    <div className="forum-composer">
+    <div className="forum-composer" ref={rootRef}>
       <h2>{t("forum.composer.title")}</h2>
       <div className="settings-section">
         <label className="settings-label" htmlFor="forum-title">{t("forum.composer.title_label")}</label>
@@ -168,6 +174,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, forumRe
           )}
         </div>
       )}
+      {pasteRefused && <p className="error-text" role="alert">{pasteRefused}</p>}
       {error && <p className="error-text">{hubErrorText(error)}</p>}
       <div className="settings-row" style={{ gap: 8 }}>
         <button

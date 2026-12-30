@@ -6,6 +6,7 @@ import {
   approveAsFriend,
   cancelRecovery,
   confirmRecoveryTotp,
+  dropRecoveryTotp,
   decideAdminRecovery,
   decryptBackup,
   deviceFingerprint,
@@ -29,8 +30,8 @@ import {
   putRecoveryFriends,
   putRecoveryPolicy,
   recoveryPolicies,
+  recoveryCancellable,
   recoveryPolicyHash,
-  recoveryPolicyWarnings,
   replicateRecoveryTotp,
   startPasskeyLookup,
   startPasskeyRegistration,
@@ -49,6 +50,7 @@ import {
 } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
 import { factorsForHubs } from "../policyFactors";
+import { reviewPolicy } from "@wavvon/ui";
 import type {
   BackupHint,
   DraftGuardian,
@@ -98,6 +100,7 @@ setPolicyResender(async (hubs) => {
     const client = await clientOn(hub);
     if (client && friends.length) await putRecoveryFriends(client, keys.identityId, friends).catch(() => undefined);
   }
+  await copyTotpSecrets(policy, keys.identityId, await readOwnHomeHubs());
   // Only to the hubs that missed it.
   await toEveryHub(hubs, async (hub) => {
     await postControlChain(hub, keys.identityId, keys.controlChain, CALL);
@@ -136,6 +139,14 @@ async function homeHubKeys(identityId: string): Promise<PolicyHub[]> {
     if (!named) throw new Error(i18n.t("identity.wizard.error.hub_unreachable", { hub: norm(a.hubUrl) }));
     return { url: norm(a.hubUrl), hub_pubkey: named.hub_pubkey };
   });
+}
+
+/** Has the authenticator secrets of `policy` copied to the home hubs that lack
+ *  them, which would refuse the policy. */
+async function copyTotpSecrets(policy: RecoveryPolicy, identityId: string, hubs: string[]): Promise<void> {
+  for (const f of policy.factors.filter((x) => x.kind === "totp")) {
+    await onEveryClient(notDown(hubs), (c) => replicateRecoveryTotp(c, identityId, f.factor_id));
+  }
 }
 
 async function currentPolicy(identityId: string, hubs: string[]): Promise<RecoveryPolicy | null> {
@@ -198,6 +209,8 @@ export function recoverySetupActions(): RecoverySetupActions {
   // `keep`: the credentials a passkey already published, when it is being
   // registered on home hubs added since.
   const pending = new Map<string, { factor?: Factor; friend?: FriendGuardian; baseline?: Map<string, Set<string>>; hubs?: string[]; keep?: string[] }>();
+  // Authenticators enrolled here whose secret the hubs hold.
+  const enrolled = new Set<string>();
 
   async function passkeyBaseline(identityId: string): Promise<Map<string, Set<string>>> {
     const baseline = new Map<string, Set<string>>();
@@ -290,6 +303,7 @@ export function recoverySetupActions(): RecoverySetupActions {
       const keys = await ownKeys();
       const client = await homeHubClient();
       const e = await enrolRecoveryTotp(client, keys.identityId);
+      enrolled.add(e.factor_id);
       pending.set(e.factor_id, { factor: totpFactor(e.factor_id) });
       return { factorId: e.factor_id, otpauthUri: e.otpauth_uri, secret: e.secret_base32 };
     },
@@ -297,6 +311,17 @@ export function recoverySetupActions(): RecoverySetupActions {
       const keys = await ownKeys();
       const client = await homeHubClient();
       await confirmRecoveryTotp(client, keys.identityId, factorId, code);
+    },
+    dropTotps(kept) {
+      for (const id of enrolled) {
+        if (kept.includes(id)) continue;
+        // Tried once: a hub drops by itself, after a day, one no policy names.
+        enrolled.delete(id);
+        void (async () => {
+          const keys = await ownKeys();
+          await dropRecoveryTotp(await homeHubClient(), keys.identityId, id);
+        })().catch(() => undefined);
+      }
     },
     async startPasskey() {
       const keys = await ownKeys();
@@ -365,16 +390,12 @@ export function recoverySetupActions(): RecoverySetupActions {
       try {
         validateRecoveryPolicy({ ...b, identity_id: keys.identityId, control_seq: keys.chain.sequence, sequence: 1, issued_at: 0 });
       } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        // The one refusal a user can meet: a single home hub could complete
-        // a recovery alone (identity-recovery-guardians.md §4). Say what to add.
-        const alone = /^home hub (\S+) could reach the threshold alone/.exec(message);
-        refusal = alone ? i18n.t("identity.wizard.review.single_hub", { hub: alone[1].replace(/^https?:\/\//, "") }) : message;
+        refusal = e instanceof Error ? e.message : String(e);
       }
-      const places = Object.fromEntries(guardians.map((g) => [g.factorId, g.place]));
-      const samePlace = recoveryPolicyWarnings({ threshold, factors: b.factors }, places)
-        .flatMap((w) => (w.kind === "same_place" ? [{ factorIds: w.factorIds, place: w.place }] : []));
-      return { refusal, samePlace };
+      return reviewPolicy(i18n.t, { threshold, factors: b.factors, home_hubs: b.home_hubs, refusal }, guardians, async () => {
+        const answers = await fromEveryHub(notDown(b.home_hubs.map((h) => h.url)), (h) => hubInfo(h, CALL));
+        return answers.flatMap((x) => (x.ok && !x.value.capabilities?.includes("recovery.simple") ? [x.hubUrl] : []));
+      });
     },
     async sign(guardians, threshold, waitDays) {
       // Another tab may have moved the chain: sign on the head it left.
@@ -411,6 +432,8 @@ export function recoverySetupActions(): RecoverySetupActions {
       const policy = keys.signRecoveryPolicy({ ...b, issued_at: Math.floor(Date.now() / 1000) });
       const hubUrls = policy.home_hubs.map((h) => h.url);
       const up = notDown(hubUrls);
+      // With one down, the copying hub would wait on it: the resend does it later.
+      if (up.length === hubUrls.length) await copyTotpSecrets(policy, keys.identityId, up);
       // What a home hub that misses it needs once it is back: the friend table
       // and this very policy (#1061). Kept first: the page may close from here on.
       keepPolicy(policy, friends);
@@ -511,7 +534,7 @@ function attemptView(a: RecoveryAttempt, v: RecoveryRequestView): RecoveryAttemp
     })),
     state: v.state,
     waitEndsAt: v.wait_ends_at ?? null,
-    final: v.locked || !!v.earlier,
+    final: v.state === "open" && !recoveryCancellable(v),
     earlier: !!a.state.earlier,
     vouched: !!v.vouch,
     fingerprint: deviceFingerprint(a.newController),

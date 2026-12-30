@@ -71,7 +71,7 @@ export interface DmsReturn {
   setInputText: (text: string) => void;
   pendingAttachments: Attachment[];
   setPendingAttachments: (attachments: Attachment[]) => void;
-  attachFiles: (files: FileList | null) => Promise<void>;
+  attachFiles: (files: ArrayLike<File> | null) => Promise<void>;
   handleSendDm: () => Promise<void>;
   /** A message is on its way. */
   sending: boolean;

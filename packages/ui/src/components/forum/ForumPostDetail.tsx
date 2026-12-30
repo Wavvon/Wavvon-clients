@@ -2,6 +2,7 @@ import { useContext, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StoredAttachment } from "../StoredAttachment";
 import { isAttachmentRef } from "../../utils/attachments";
+import { usePasteFiles } from "../../hooks/usePasteFiles";
 import type { PostDetail, ReplyView, ReactionCount, ForumAttachment, AttachmentRef, ForumTagDef, User } from "../../types";
 import { formatRelative, formatPubkey, fileKey, SendIds } from "@wavvon/core";
 import { ForumTagPicker } from "./ForumTagPicker";
@@ -212,11 +213,16 @@ export function ForumPostDetail({
     return () => window.removeEventListener(FORUM_CHANGED, onChanged);
   }, [channelId]);
 
-  function handleReplyFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const picked = Array.from(e.target.files ?? []);
-    if (!picked.length) return;
+  function addReplyFiles(picked: File[]) {
     const next = picked.map((f) => ({ file: f, objectUrl: URL.createObjectURL(f) }));
     setPendingFiles((prev) => [...prev, ...next]);
+  }
+
+  const replyBoxRef = useRef<HTMLDivElement>(null);
+  const pasteRefused = usePasteFiles(replyBoxRef, canAttach && actions.uploadAttachment && !noReply ? addReplyFiles : undefined, noReply ?? t("errors.hub_too_old"));
+
+  function handleReplyFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    addReplyFiles(Array.from(e.target.files ?? []));
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
@@ -522,7 +528,7 @@ export function ForumPostDetail({
           <span>{t("forum.detail.locked_banner")}</span>
         </div>
       ) : (
-        <div className="forum-reply-composer">
+        <div className="forum-reply-composer" ref={replyBoxRef}>
           {replyTo && (
             <div className="forum-reply-to-hint muted">
               {t("forum.detail.replying_to")}
@@ -565,6 +571,7 @@ export function ForumPostDetail({
               )}
             </>
           )}
+          {pasteRefused && <p className="error-text" role="alert">{pasteRefused}</p>}
           {refusedAt(AT_REPLY_BOX)}
           {/* One toolbar under the box, like the channel composer: tools on the
               left, the send action on the right. */}

@@ -21,7 +21,7 @@ function render(joined: HubOption[], join: HubCardActions["join"]) {
           homeHubs={[]}
           policy={null}
           start="hubs"
-          actions={{} as RecoverySetupActions}
+          actions={{ dropTotps: () => {} } as unknown as RecoverySetupActions}
           onClose={() => undefined}
         />
       </HubCardContext.Provider>,

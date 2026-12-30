@@ -9,6 +9,7 @@ import { CloseIcon, SendIcon } from "../Icons";
 import { StickerButtonUnavailable, StickerPicker } from "../stickers/StickerPicker";
 import { VoiceRecordButton } from "./VoiceRecordButton";
 import { safeRoleColor } from "../../utils/roleAppearance";
+import { usePasteFiles } from "../../hooks/usePasteFiles";
 import type { MentionSuggestion } from "../../utils/roleMentions";
 import type { StickerActions } from "../stickers/stickerActions";
 import { markdownToPlain } from "../../utils/plainText";
@@ -28,7 +29,7 @@ interface Props {
   files?: PendingFilesState;
   /** Attachments a place keeps itself (a DM seals them into the message):
    *  the composer only adds to them; the place lists what is pending. */
-  attach?: { add: (files: FileList | null) => void; count: number };
+  attach?: { add: (files: ArrayLike<File> | null) => void; count: number };
   users: User[];
   slashSuggestions?: SlashCommandEntry[];
   slashSelectedIdx?: number;
@@ -110,7 +111,10 @@ export function ChannelComposer({
   const [moreOpen, setMoreOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canSend = !sendDisabled && !disabledReason && (inputText.trim().length > 0 || (files?.files.length ?? attach?.count ?? 0) > 0);
-  const addFiles = attachDisabled || disabledReason ? undefined : files ? (l: FileList | null) => files.add(l) : attach?.add;
+  const addFiles = attachDisabled || disabledReason ? undefined : files ? (l: ArrayLike<File> | null) => files.add(l) : attach?.add;
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const pasteRefused = usePasteFiles(formRef, addFiles, unsupportedReason ?? t("errors.hub_too_old"));
 
   function closeMore() {
     setMoreOpen(false);
@@ -162,7 +166,9 @@ export function ChannelComposer({
         </div>
       )}
       {files && files.files.length > 0 && <PendingFiles state={files} />}
+      {pasteRefused && <p className="error-text composer-refused" role="alert">{pasteRefused}</p>}
       <form
+        ref={formRef}
         aria-label={t("composer.form.aria")}
         className="input-area"
         onSubmit={(e) => { e.preventDefault(); onSend(); }}

@@ -62,7 +62,7 @@ describe("HubMenuItems hub settings door", () => {
     expect(buttons(host)).not.toContain("hub.settings");
   });
 
-  it("routes Invite people to Invites only with invites.manage", () => {
+  it("routes Invite people to Invites for whoever may also revoke", () => {
     const { props: withPage, host } = renderMenu({ canCreateInvites: true, canOpenHubAdminInvites: true });
     click(host, "hub.invite_people");
     expect(withPage.onOpenHubAdminInvites).toHaveBeenCalled();

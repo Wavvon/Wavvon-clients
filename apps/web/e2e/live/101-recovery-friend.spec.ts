@@ -30,7 +30,7 @@ test("a friend who was away is asked, and a cancelled recovery shows as over", a
     await openSettingsSection(anna.page, "Identity & recovery");
     await anna.page.getByRole("button", { name: "Set up recovery" }).first().click();
     const wizard = anna.page.locator(".recovery-wizard");
-    await wizard.getByRole("button", { name: /Next|Save home hubs/ }).click();
+    await wizard.getByRole("button", { name: "Stronger recovery" }).click();
     await wizard.getByRole("button", { name: /^Recovery phrase/ }).click();
     const items = wizard.locator(".recovery-phrase-words li");
     await expect(items).toHaveCount(24);

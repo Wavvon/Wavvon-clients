@@ -97,7 +97,7 @@ describe("the wizard while a home hub goes down", () => {
       act(async () => {
         root.render(
           <I18nextProvider i18n={i18n}>
-            <IdentityRecoveryPage status={s} joined={[]} actions={{ adminHubs: async () => [] } as unknown as RecoverySetupActions} />
+            <IdentityRecoveryPage status={s} joined={[]} actions={{ adminHubs: async () => [], dropTotps: () => {} } as unknown as RecoverySetupActions} />
           </I18nextProvider>,
         );
       });

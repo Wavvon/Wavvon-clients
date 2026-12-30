@@ -19,6 +19,7 @@ import {
   Lightbox,
   PollComposer,
   QuickInviteModal,
+  invitePermissions,
   UserContextMenu,
   type CreateEventPayload,
   type HubEvent,
@@ -272,6 +273,7 @@ export function AppModals(p: AppModalsProps) {
         <QuickInviteModal
           activeHubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? ""}
           myMaxPriority={myMaxPriority}
+          canGrantRole={invitePermissions((p) => isAdmin || myRoles.some((r) => r.permissions?.includes(p))).grantRole}
           onClose={() => setShowQuickInvite(false)}
           actions={{
             listRoles: () => invoke<RoleInfo[]>("list_roles"),
