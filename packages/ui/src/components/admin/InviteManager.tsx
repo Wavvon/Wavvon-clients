@@ -16,6 +16,12 @@ const ADMIN_GRANT_DEFAULT_EXPIRY_SECS = 24 * 3600;
 const USES = ["", "1", "5", "10", "25", "100"];
 const EXPIRIES: [string, number | null][] = [["1h", 3600], ["1d", 86400], ["7d", 7 * 86400], ["30d", 30 * 86400], ["never", null]];
 
+const PERMISSION_KEY = {
+  "invites.create": "hub.admin.roles.perm.invites.create",
+  "invites.revoke": "hub.admin.roles.perm.invites.revoke",
+  "roles.manage": "hub.admin.roles.perm.roles.manage",
+} as const;
+
 export interface InviteManagerActions {
   listRoles: () => Promise<RoleInfo[]>;
   /** Default-invite-role prefill/save is a hub-settings round trip; both
@@ -60,7 +66,7 @@ const plural = (n: number) => ({ count: n });
 export function InviteManager(props: Props) {
   const { t } = useTranslation();
   const { actions, may } = props;
-  const missing = (permission: string) => t("hub.admin.locked.permission", { permission: t(`hub.admin.roles.perm.${permission}`) });
+  const missing = (permission: keyof typeof PERMISSION_KEY) => t("hub.admin.locked.permission", { permission: t(PERMISSION_KEY[permission]) });
   const [copied, setCopied] = useState<string | null>(null);
   const [uses, setUses] = useState("");
   const [usesOther, setUsesOther] = useState("");
