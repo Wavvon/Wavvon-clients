@@ -12,7 +12,7 @@ import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 
 /** The windows of the app built from a checkout, not an installed copy. */
 function builtApps(then: string): string {
-  return execFileSync("powershell", ["-NoProfile", "-Command", `Get-Process wavvon-desktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*\\target\\debug\\*' } | ForEach-Object { ${then} }`], { encoding: "utf8" }).trim();
+  return execFileSync("powershell", ["-NoProfile", "-Command", `Get-Process wavvon-desktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*\\target\\debug\\*' } | ForEach-Object { ${then} }; exit 0`], { encoding: "utf8" }).trim();
 }
 const closeWindow = () => builtApps("[void]$_.CloseMainWindow()");
 const running = () => builtApps("$_.Id") !== "";
