@@ -14,6 +14,7 @@ describe("a passkey guardian and a home hub added since", () => {
       extendPasskey: vi.fn(async () => undefined),
       registerPasskey: vi.fn(async () => undefined),
       passkeyHubs: vi.fn(async () => ["https://b.example"]),
+      dropTotps: vi.fn(),
       adminHubs: vi.fn(async () => []),
       friendUnavailable: "",
     } as unknown as RecoverySetupActions;

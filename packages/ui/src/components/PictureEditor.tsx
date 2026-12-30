@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import { FocusTrap } from "./FocusTrap";
 import { useCloseOnEscape } from "../hooks/useCloseOnEscape";
-import { drawPicture, loadPicture, pictureSize, pictureToDataUrl } from "../utils/imageFile";
+import { MAX_COVER_URL, MAX_DATA_URL, drawPicture, loadPicture, pictureSize, pictureToDataUrl } from "../utils/imageFile";
 import { AUTO_FIT, MAX_ZOOM, clampView, minZoom, type PictureView, type Size } from "../utils/pictureFit";
 
 export type PictureShape = "hub" | "avatar" | "background" | "cover";
@@ -168,7 +168,7 @@ function PictureEditor({ img, shape, onSettle }: { img: HTMLImageElement; shape:
           </div>
           <div className="confirm-modal-actions">
             <button type="button" className="btn-secondary" onClick={() => onSettle(null)}>{t("modal.cancel")}</button>
-            <button type="button" className="btn-primary" autoFocus onClick={() => onSettle(pictureToDataUrl(img, view, frame))}>
+            <button type="button" className="btn-primary" autoFocus onClick={() => onSettle(pictureToDataUrl(img, view, frame, shape === "cover" ? MAX_COVER_URL : MAX_DATA_URL))}>
               {t("picture_editor.use")}
             </button>
           </div>

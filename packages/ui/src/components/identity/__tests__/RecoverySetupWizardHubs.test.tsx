@@ -36,7 +36,7 @@ describe("the wizard after a home hub left the list", () => {
               ],
             }}
             start="guardians"
-            actions={{ adminHubs: async () => [], passkeyHubs: async () => [] } as unknown as RecoverySetupActions}
+            actions={{ adminHubs: async () => [], dropTotps: () => {}, passkeyHubs: async () => [] } as unknown as RecoverySetupActions}
             onClose={() => undefined}
           />
         </I18nextProvider>,
@@ -69,7 +69,7 @@ describe("the wizard after a home hub left the list", () => {
             }}
             start="guardians"
             extend="p"
-            actions={{ adminHubs: async () => [], passkeyHubs: async () => [], extendPasskey: async (id: string) => void extended.push(id) } as unknown as RecoverySetupActions}
+            actions={{ adminHubs: async () => [], dropTotps: () => {}, passkeyHubs: async () => [], extendPasskey: async (id: string) => void extended.push(id) } as unknown as RecoverySetupActions}
             onClose={() => undefined}
           />
         </I18nextProvider>,

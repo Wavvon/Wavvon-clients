@@ -166,7 +166,7 @@ export function ChannelComposer({
         </div>
       )}
       {files && files.files.length > 0 && <PendingFiles state={files} />}
-      {pasteRefused && <p className="error-text" role="alert">{pasteRefused}</p>}
+      {pasteRefused && <p className="error-text composer-refused" role="alert">{pasteRefused}</p>}
       <form
         ref={formRef}
         aria-label={t("composer.form.aria")}

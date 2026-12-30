@@ -40,6 +40,13 @@ test.describe("simple recovery on the desktop", () => {
     await openSettingsSection(d, "Identity & recovery");
     const wizard = d.getByRole("dialog", { name: "Set up recovery" });
     await d.getByRole("button", { name: "Set up recovery" }).first().click();
+    // The hub holds eight authenticators: each one cancelled is taken back.
+    for (let i = 0; i < 10; i++) {
+      await wizard.getByRole("button", { name: /^Authenticator app/ }).click();
+      await expect(wizard.locator(".recovery-enrol code")).toBeVisible({ timeout: 15_000 });
+      await wizard.locator(".recovery-enrol").getByRole("button", { name: "Cancel" }).click();
+      await d.waitForTimeout(500);
+    }
     await wizard.getByRole("button", { name: /^Hub admin/ }).click();
     await wizard.getByRole("button", { name: "Choose", exact: true }).click();
     await expect(wizard.getByText(/Whoever runs .+ could take your identity.*You have 3 days/)).toBeVisible({ timeout: 15_000 });

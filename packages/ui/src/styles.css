@@ -9094,6 +9094,11 @@ a.embed-title:hover {
   color: var(--text);
 }
 
+/* In line with the message box. */
+.composer-refused {
+  margin-inline: 20px;
+}
+
 .composer-shell {
   display: flex;
   align-items: center;
@@ -11872,9 +11877,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   overflow: hidden;
   border-radius: 16px;
   border: 4px solid var(--bg-sunken);
-  background: var(--accent);
-  color: var(--accent-text);
-  font-weight: var(--weight-semi);
+  background: var(--surface-hover);
 }
 .hce-icon img { width: 100%; height: 100%; object-fit: cover; }
 .hce-icon:has(> .avatar-fallback) { background: var(--bg-sunken); }

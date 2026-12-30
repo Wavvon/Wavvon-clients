@@ -6,6 +6,7 @@ import {
   approveAsFriend,
   cancelRecovery,
   confirmRecoveryTotp,
+  dropRecoveryTotp,
   decideAdminRecovery,
   decryptBackup,
   deviceFingerprint,
@@ -199,6 +200,8 @@ export function recoverySetupActions(): RecoverySetupActions {
   // `keep`: the credentials a passkey already published, when it is being
   // registered on home hubs added since.
   const pending = new Map<string, { factor?: Factor; friend?: FriendGuardian; baseline?: Map<string, Set<string>>; hubs?: string[]; keep?: string[] }>();
+  // Authenticators enrolled here whose secret the hubs hold.
+  const enrolled = new Set<string>();
 
   async function passkeyBaseline(identityId: string): Promise<Map<string, Set<string>>> {
     const baseline = new Map<string, Set<string>>();
@@ -291,6 +294,7 @@ export function recoverySetupActions(): RecoverySetupActions {
       const keys = await ownKeys();
       const client = await homeHubClient();
       const e = await enrolRecoveryTotp(client, keys.identityId);
+      enrolled.add(e.factor_id);
       pending.set(e.factor_id, { factor: totpFactor(e.factor_id) });
       return { factorId: e.factor_id, otpauthUri: e.otpauth_uri, secret: e.secret_base32 };
     },
@@ -298,6 +302,17 @@ export function recoverySetupActions(): RecoverySetupActions {
       const keys = await ownKeys();
       const client = await homeHubClient();
       await confirmRecoveryTotp(client, keys.identityId, factorId, code);
+    },
+    dropTotps(kept) {
+      for (const id of enrolled) {
+        if (kept.includes(id)) continue;
+        // One that fails is tried again with the next; the hub drops it by itself after a day.
+        void (async () => {
+          const keys = await ownKeys();
+          await dropRecoveryTotp(await homeHubClient(), keys.identityId, id);
+          enrolled.delete(id);
+        })().catch(() => undefined);
+      }
     },
     async startPasskey() {
       const keys = await ownKeys();

@@ -17,8 +17,8 @@ use wavvon_identity::{
 };
 use wavvon_sdk::recovery::{
     accept_guardian_role, admin_factor, anchor_recovery_policy, approve_as_friend, cancel_recovery,
-    confirm_recovery_totp, decide_admin_recovery, enrol_recovery_totp, friend_factor,
-    friend_guardian, get_recovery_guardians, get_recovery_policy, hub_pubkey,
+    confirm_recovery_totp, decide_admin_recovery, drop_recovery_totp, enrol_recovery_totp,
+    friend_factor, friend_guardian, get_recovery_guardians, get_recovery_policy, hub_pubkey,
     list_admin_recovery_requests, list_recovery_passkeys, lookup_recovery_phrase, passkey_factor,
     phrase_factor, policy_hubs, publish_recovery_policy, put_recovery_friends, put_recovery_policy,
     recovery_policies, replicate_recovery_totp, start_passkey_registration, start_recovery,
@@ -570,6 +570,19 @@ pub(crate) async fn recovery_confirm_totp(
     confirm_recovery_totp(&client, &id, &factor_id, &code)
         .await
         .map(|_| ())
+        .map_err(sdk_err)
+}
+
+/// Takes back an authenticator enrolled in a setup that does not keep it.
+#[tauri::command]
+pub(crate) async fn recovery_drop_totp(
+    factor_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let id = crate::accounts::active_identity_id()?;
+    let client = home_hub_client(&state).await?;
+    drop_recovery_totp(&client, &id, &factor_id)
+        .await
         .map_err(sdk_err)
 }
 

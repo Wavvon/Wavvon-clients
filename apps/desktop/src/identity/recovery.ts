@@ -57,6 +57,8 @@ function hubDown(e: unknown): never {
 export function recoverySetupActions(): RecoverySetupActions {
   // The acceptance each friend factor added here was made from.
   const added = new Map<string, unknown>();
+  // Authenticators enrolled here whose secret the hubs hold.
+  const enrolled = new Set<string>();
   const names = (factor: Factor) => (friend: unknown) =>
     !!friend && friendFactor(factor.factor_id, friend as FriendGuardian).public_data[0] === factor.public_data[0];
 
@@ -69,7 +71,18 @@ export function recoverySetupActions(): RecoverySetupActions {
     },
     adminHubs: (urls) => invoke<{ url: string; text: string | null }[]>("recovery_admin_hubs", { urls }),
     newPhrase: () => invoke<{ factorId: string; words: string[] }>("recovery_new_phrase"),
-    enrolTotp: () => invoke<{ factorId: string; otpauthUri: string; secret: string }>("recovery_enrol_totp"),
+    async enrolTotp() {
+      const started = await invoke<{ factorId: string; otpauthUri: string; secret: string }>("recovery_enrol_totp");
+      enrolled.add(started.factorId);
+      return started;
+    },
+    dropTotps(kept) {
+      for (const factorId of enrolled) {
+        if (kept.includes(factorId)) continue;
+        // One that fails is tried again with the next; the hub drops it by itself after a day.
+        void invoke("recovery_drop_totp", { factorId }).then(() => enrolled.delete(factorId), () => undefined);
+      }
+    },
     async confirmTotp(factorId, code) {
       await invoke("recovery_confirm_totp", { factorId, code });
     },

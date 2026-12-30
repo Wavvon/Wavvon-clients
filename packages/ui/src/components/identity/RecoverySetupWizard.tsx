@@ -67,6 +67,8 @@ export interface RecoverySetupActions {
   newPhrase: () => Promise<{ factorId: string; words: string[] }>;
   enrolTotp: () => Promise<{ factorId: string; otpauthUri: string; secret: string }>;
   confirmTotp: (factorId: string, code: string) => Promise<void>;
+  /** Takes back from the hubs the authenticators enrolled here and not among `kept`. */
+  dropTotps: (kept: string[]) => void;
   /** A new passkey guardian; the app remembers which registrations already existed. */
   startPasskey: () => Promise<string>;
   /** Opens that hub's passkey page (a new tab on web, the system browser on desktop). */
@@ -235,6 +237,12 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
     return () => { stale = true; };
   }, [reviewing, savedHubs, guardians, k, days]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A cancelled, removed or replaced authenticator leaves its secret on the hubs.
+  const idle = !enrolling && !extending;
+  useEffect(() => {
+    if (idle) actions.dropTotps(guardians.map((g) => g.factorId));
+  }, [idle, guardians]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // K stays within 1..guardians as guardians come and go.
   useEffect(() => {
     if (threshold !== null && threshold > guardians.length) setThreshold(null);
@@ -262,6 +270,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
 
   async function cancel() {
     if (unsigned && !(await askConfirm({ title: t("identity.wizard.discard.title"), body: t("identity.wizard.discard.body"), confirmLabel: t("identity.wizard.discard.confirm"), danger: true }))) return;
+    actions.dropTotps([]);
     onClose();
   }
 

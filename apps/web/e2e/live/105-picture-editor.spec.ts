@@ -91,3 +91,34 @@ test("a logo is shrunk, moved and saved with its transparency", async ({ browser
     await context.close();
   }
 });
+
+test("a cover that compresses badly is made small enough to save", async ({ browser }) => {
+  test.setTimeout(90000);
+  const { context, page } = await newMemberPage(browser, uniqueName("Cover"));
+  try {
+    await page.locator(".user-menu-trigger:visible").click();
+    await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
+    await openSettingsSection(page, "Profile");
+    await page.locator("#profile-context-select").selectOption({ index: 1 });
+    // Noise with holes in it, which no JPEG or WebP makes small.
+    const b64 = await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 960;
+      c.height = 240;
+      const ctx = c.getContext("2d")!;
+      const noise = ctx.createImageData(c.width, c.height);
+      for (let i = 0; i < noise.data.length; i++) noise.data[i] = Math.random() * 256;
+      ctx.putImageData(noise, 0, 0);
+      return c.toDataURL("image/png").split(",")[1];
+    });
+    await page.locator(".pc-cover-controls .hce-pen").click();
+    await page.locator('.pc-cover-panel input[type="file"]').setInputFiles({ name: "noise.png", mimeType: "image/png", buffer: Buffer.from(b64, "base64") });
+    await page.getByRole("dialog", { name: "Place your picture" }).getByRole("button", { name: "Use this picture" }).click();
+    await page.locator(".settings-save-dock").getByRole("button", { name: /^Save/ }).click();
+    const cover = async () => (await hubApi<{ cover: string | null }>(page, "/me")).cover ?? "";
+    await expect.poll(async () => (await cover()).slice(0, 11), { timeout: 15000 }).toBe("data:image/");
+    expect((await cover()).length).toBeLessThanOrEqual(400_000);
+  } finally {
+    await context.close();
+  }
+});

@@ -18,6 +18,7 @@ const status = (identityId: string) => ({
 }) as IdentityStatus;
 /** Offers the admin guardian, the one that takes a single click. */
 const actions = () => ({
+  dropTotps: () => {},
   adminHubs: async () => [{ url: HUB, text: null }],
   adminGuardian: async () => "f1",
   review: async () => ({ refusal: null, samePlace: [], hubAlone: "a.example", locks: false }),
@@ -81,5 +82,27 @@ describe("a recovery setup left unsigned (Wavvon-clients#1236)", () => {
     await click(/^Set up recovery/);
     await act(async () => root.unmount());
     expect(hasRecoveryDraft()).toBe(false);
+  });
+
+  it("takes back the authenticators it does not keep", async () => {
+    const dropped: string[][] = [];
+    const using = {
+      ...actions(),
+      enrolTotp: async () => ({ factorId: "t1", otpauthUri: "otpauth://totp/x", secret: "ABC" }),
+      dropTotps: (kept: string[]) => void dropped.push(kept),
+    } as RecoverySetupActions;
+    await open("me", using);
+    await click(/^Set up recovery/);
+    dropped.length = 0;
+    await click(/^Authenticator app/);
+    expect(dropped).toEqual([]);
+    await act(async () => document.querySelector<HTMLButtonElement>(".recovery-enrol .st-actions button")!.click());
+    expect(dropped).toEqual([[]]);
+    await click(/hub admin/i);
+    await click(/^Choose$/);
+    expect(dropped.at(-1)).toEqual(["f1"]);
+    await click(/^Cancel$/);
+    await click(/^Discard$/);
+    expect(dropped.at(-1)).toEqual([]);
   });
 });

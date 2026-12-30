@@ -1,8 +1,10 @@
 import { placePicture, type PictureView, type Size } from "./pictureFit";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-/** A hub refuses a request over 2 MB, and a profile carries two pictures. */
-const MAX_DATA_URL = 900_000;
+/** The longest data URL a hub takes: a cover has its own limit there, and a
+ *  request over 2 MB is refused. */
+export const MAX_DATA_URL = 900_000;
+export const MAX_COVER_URL = 400_000;
 
 /** Rejects with "not_image", "too_large" or "load_failed". */
 export function loadPicture(file: File): Promise<HTMLImageElement> {
@@ -49,13 +51,13 @@ function hasTransparency(canvas: HTMLCanvasElement): boolean {
 /** The framed picture as a data URL: JPEG, or WebP when some of it is
  *  transparent, which JPEG would turn black. A web view that cannot write WebP
  *  gives PNG, made smaller until it fits. */
-export function pictureToDataUrl(img: HTMLImageElement, view: PictureView, frame: Size): string {
+export function pictureToDataUrl(img: HTMLImageElement, view: PictureView, frame: Size, longest = MAX_DATA_URL): string {
   for (let shrink = 1; ; shrink *= 0.75) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(frame.width * shrink);
     canvas.height = Math.round(frame.height * shrink);
     drawPicture(canvas, img, view, frame);
     const url = hasTransparency(canvas) ? canvas.toDataURL("image/webp", 0.9) : canvas.toDataURL("image/jpeg", 0.85);
-    if (url.length <= MAX_DATA_URL || canvas.width < 64) return url;
+    if (url.length <= longest || canvas.width < 64) return url;
   }
 }

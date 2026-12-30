@@ -11,6 +11,7 @@ const flush = () => act(async () => { await Promise.resolve(); await Promise.res
 describe("choosing a hub's admins as guardian", () => {
   it("shows each hub's own text on how its admins decide, and nothing for a hub without one", async () => {
     const actions = {
+      dropTotps: vi.fn(),
       adminHubs: vi.fn(async () => [
         { url: "https://a.example", text: "We call you on the number in your profile." },
         { url: "https://b.example", text: null },
