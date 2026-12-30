@@ -19,7 +19,7 @@ async function talkPowerInput(talkPower: boolean): Promise<{ input: HTMLInputEle
   await act(async () => {
     root.render(
       <I18nextProvider i18n={i18n}>
-        <RolePage role={role} memberCount={0} showAppearance talkPower={talkPower} onDraft={() => {}} permissionIds={[]} catalogue={[]} />
+        <RolePage role={role} tab="appearance" onTab={() => {}} memberCount={0} showAppearance talkPower={talkPower} onDraft={() => {}} permissionIds={[]} catalogue={[]} />
       </I18nextProvider>,
     );
   });

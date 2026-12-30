@@ -92,6 +92,8 @@ export const rolesActions: RolesSectionActions = {
       categoryId: updates.category_id ?? null,
       mentionable: updates.mentionable ?? null,
       talkPower: updates.talk_power ?? null,
+      // Rust reads null as "not changed": what is to be emptied is named.
+      clear: (["color", "icon", "category_id"] as const).filter((k) => updates[k] === null),
     }),
   deleteRole: (roleId) => invoke("delete_role", { roleId }),
   assignRoleToUser: (pubkey, roleId) => invoke("assign_role", { targetPublicKey: pubkey, roleId }),
@@ -109,6 +111,7 @@ export const rolesActions: RolesSectionActions = {
       color: updates.color ?? null,
       icon: updates.icon ?? null,
       position: updates.position ?? null,
+      clear: (["color", "icon"] as const).filter((k) => updates[k] === null),
     }),
   deleteRoleCategory: (id) => invoke("delete_role_category", { categoryId: id }),
 };

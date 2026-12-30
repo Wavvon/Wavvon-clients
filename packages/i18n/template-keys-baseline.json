@@ -1,5 +1,5 @@
 {
-  "total": 53,
+  "total": 49,
   "calls": [
     "packages/ui/src/components/HubCardPopover.tsx :: hub_card.${way}",
     "packages/ui/src/components/KeyboardShortcuts.tsx :: shortcuts.action.${s.id}",
@@ -24,8 +24,6 @@
     "packages/ui/src/components/admin/ProgramsPage.tsx :: hub.admin.roles.perm.${perm}",
     "packages/ui/src/components/admin/ReportsPage.tsx :: hub.admin.reports.confirm.${action}.body",
     "packages/ui/src/components/admin/ReportsPage.tsx :: hub.admin.reports.confirm.${action}.title",
-    "packages/ui/src/components/admin/RolePermissionList.tsx :: hub.admin.people.perm.${e.key}",
-    "packages/ui/src/components/admin/RolePermissionList.tsx :: hub.admin.people.perm_desc.${e.key}",
     "packages/ui/src/components/admin/RolePermissionList.tsx :: hub.admin.roles.perm.${id}",
     "packages/ui/src/components/admin/RolePermissionList.tsx :: hub.admin.roles.perm_desc.${id}",
     "packages/ui/src/components/admin/StickersPage.tsx :: hub.admin.sticker_settings.field.${f.key}",
@@ -33,11 +31,9 @@
     "packages/ui/src/components/admin/hubAdminMenu.ts :: settings.menu.hub_group.${group}",
     "packages/ui/src/components/channels/ChannelPermissionsTab.tsx :: hub.admin.roles.perm.${permId}",
     "packages/ui/src/components/channels/ChannelSettingsModal.tsx :: channel.icon.${def.id}",
-    "packages/ui/src/components/content/AlliancePeoplePanel.tsx :: alliance.people.error.${error}",
     "packages/ui/src/components/events/EventCard.tsx :: events.reminder.${reminderMinutesToOffset(event.reminder_minutes)}",
     "packages/ui/src/components/events/EventComposer.tsx :: events.reminder.${offset}",
     "packages/ui/src/components/events/EventSubscriptionEditor.tsx :: events.subscription.desc.${event}",
-    "packages/ui/src/components/forum/forumErrors.ts :: forum.errors.${code}",
     "packages/ui/src/components/hubs/HubSetupWizard.tsx :: hub_setup.channel_name.${step.key}",
     "packages/ui/src/components/hubs/HubSetupWizard.tsx :: hub_setup.template.${template.id}.description",
     "packages/ui/src/components/hubs/HubSetupWizard.tsx :: hub_setup.template.${template.id}.title",

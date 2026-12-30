@@ -7,6 +7,8 @@ interface DirtySection {
   changes: number;
   save: () => Promise<void>;
   reset: () => void;
+  /** The draft itself, when an edit can leave `changes` as it was. */
+  draft?: unknown;
   /** The section draws its own save bar: it only takes part in the leave guard, not the shared notice. */
   ownBar?: boolean;
 }
@@ -30,6 +32,7 @@ export const DraftFlashContext = createContext(0);
  * `own` is for the page that owns the registry, which sits above its provider.
  * `ownBar` is for a section that draws its own Save bar: it still refuses leaving
  * while dirty, but the shared notice does not count or save it.
+ * `draft` is the draft object: a refusal shown goes away when it changes.
  */
 export function useDraftSection(
   id: string,
@@ -38,6 +41,7 @@ export function useDraftSection(
   reset: () => void,
   own?: Register,
   ownBar?: boolean,
+  draft?: unknown,
 ) {
   const provided = useContext(DraftContext);
   const register = own ?? provided;
@@ -45,8 +49,8 @@ export function useDraftSection(
   latest.current = { save, reset };
   const changes = typeof dirty === "number" ? dirty : dirty ? 1 : 0;
   useEffect(() => {
-    register?.(id, changes > 0 ? { changes, ownBar, save: () => latest.current.save(), reset: () => latest.current.reset() } : null);
-  }, [register, id, changes, ownBar]);
+    register?.(id, changes > 0 ? { changes, ownBar, draft, save: () => latest.current.save(), reset: () => latest.current.reset() } : null);
+  }, [register, id, changes, ownBar, draft]);
   useEffect(() => () => register?.(id, null), [register, id]);
 }
 
@@ -71,7 +75,12 @@ export function useDraftRegistry(afterSave?: (savedIds: string[]) => Promise<voi
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState(0);
 
+  const last = useRef<Record<string, DirtySection | null>>({});
   const register = useCallback<Register>((id, section) => {
+    // Another edit after a refusal: what it said may no longer be true.
+    const before = last.current[id];
+    last.current[id] = section;
+    if (section && (section.changes > (before?.changes ?? 0) || section.draft !== before?.draft)) setError(null);
     setSections((prev) => {
       if (section) return { ...prev, [id]: section };
       if (!(id in prev)) return prev;

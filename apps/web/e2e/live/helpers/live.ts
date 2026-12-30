@@ -466,8 +466,8 @@ export async function selectRole(page: Page, name: string): Promise<Locator> {
   return page.locator(".settings-content");
 }
 
-/** "+ New role" creates a role at once and opens its page; this renames it
- *  and saves, then returns the page. */
+/** "+ New role" opens the page of a role not made yet; this names it and saves,
+ *  which makes it, then returns the page, on its Appearance tab. */
 export async function createRoleInEditor(page: Page, name: string): Promise<Locator> {
   await page.getByRole("button", { name: "+ New role", exact: true }).click();
   const editor = page.locator(".settings-content");

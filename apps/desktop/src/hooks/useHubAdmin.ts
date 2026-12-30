@@ -307,6 +307,8 @@ export function useHubAdmin({
       refreshPending();
       refreshVoiceMutes();
       refreshMutes();
+    } else if (tab === "roles") {
+      refreshMembers();
     } else if (tab === "requests") {
       refreshPending();
     } else if (tab === "bans") {

@@ -13,9 +13,17 @@ import type { RoleDraft } from "./roleDraft";
 
 const SWATCHES = ["#27ae60", "#2980b9", "#f39c12", "#e74c3c", "#8e44ad"];
 
+export type RoleTab = "permissions" | "appearance" | "members";
+
 interface Props {
   /** With the draft applied. */
   role: RoleInfo;
+  tab: RoleTab;
+  onTab: (tab: RoleTab) => void;
+  /** Not on the hub yet: it is made when the page is saved. */
+  isNew?: boolean;
+  /** Names a group for this role, made with the save. Absent on a hub without role categories. */
+  onNewGroup?: (name: string) => void;
   /** null for @everyone. */
   memberCount: number | null;
   showAppearance: boolean;
@@ -26,6 +34,8 @@ interface Props {
   onDraft: (patch: RoleDraft) => void;
   permissionIds: string[];
   catalogue: PermissionCatalogueEntry[];
+  /** Whether the viewer holds a permission, and so can give it. */
+  canGrant?: (permission: string) => boolean;
   membersPanel?: {
     members: MemberAdminInfo[];
     /** Public keys holding the role in the draft. */
@@ -49,10 +59,14 @@ export function clampTalkPower(text: string): number {
 
 const nameOf = (m: MemberAdminInfo) => m.display_name || m.public_key.slice(0, 8);
 
-/** H-Ruolo: one role, second level of Ruoli. Everything here is part of the draft. */
-export function RolePage({ role, memberCount, showAppearance, talkPower, categories, onDraft, permissionIds, catalogue, membersPanel, onDelete }: Props) {
+/** The value of the "+ New group" entry of the group menu. */
+const ADD_GROUP = "+";
+
+/** H-Ruolo: one role, second level of Ruoli, on three tabs. Everything here is part of the draft. */
+export function RolePage({ role, tab, onTab, isNew, onNewGroup, memberCount, showAppearance, talkPower, categories, onDraft, permissionIds, catalogue, canGrant, membersPanel, onDelete }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const [groupName, setGroupName] = useState<string | null>(null);
   const color = safeRoleColor(role.color);
   const custom = color && !SWATCHES.includes(color.toLowerCase()) ? color : null;
   const holders = membersPanel ? membersPanel.members.filter((m) => membersPanel.holders.includes(m.public_key)) : [];
@@ -61,15 +75,53 @@ export function RolePage({ role, memberCount, showAppearance, talkPower, categor
     ? membersPanel.members.filter((m) => !membersPanel.holders.includes(m.public_key) && nameOf(m).toLowerCase().includes(needle)).slice(0, 8)
     : [];
 
+  const tabs: { id: RoleTab; label: string }[] = [
+    { id: "permissions", label: t("hub.admin.people.role.permissions") },
+    ...(showAppearance ? [{ id: "appearance" as const, label: t("hub.admin.people.role.appearance") }] : []),
+    ...(membersPanel ? [{ id: "members" as const, label: t("hub.admin.people.role.members_tab", { count: holders.length }) }] : []),
+  ];
+  const shown = tabs.some((x) => x.id === tab) ? tab : "permissions";
+
+  function addGroup() {
+    const name = groupName?.trim();
+    if (!name) return;
+    onNewGroup?.(name);
+    setGroupName(null);
+  }
+
   return (
     <>
-      <p className="st-lead">
-        {memberCount === null ? t("hub.admin.people.roles.everyone_members") : t("hub.admin.people.roles.members", { count: memberCount })}
-      </p>
+      <div className="pp-role-head">
+        <span className="pp-dot" aria-hidden="true" style={{ background: color ?? "var(--text-faint)" }} />
+        <p className="st-lead">
+          {memberCount === null ? t("hub.admin.people.roles.everyone_members") : t("hub.admin.people.roles.members", { count: memberCount })}
+          {" · "}
+          {t("hub.admin.people.roles.permissions", { count: role.permissions.length })}
+        </p>
+        {onDelete && (
+          <button type="button" className="btn-small danger" onClick={onDelete}>
+            {t(isNew ? "hub.admin.people.role.discard" : "hub.admin.people.role.delete")}
+          </button>
+        )}
+      </div>
 
-      {showAppearance && (
-        <div className="vs-group">
-          <h2 className="vs-group-title">{t("hub.admin.people.role.appearance")}</h2>
+      <div className="profile-tabs" role="tablist">
+        {tabs.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            aria-selected={shown === x.id}
+            className={`profile-tab${shown === x.id ? " active" : ""}`}
+            onClick={() => onTab(x.id)}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+
+      {shown === "appearance" && (
+        <div className="vs-group" role="tabpanel" aria-label={t("hub.admin.people.role.appearance")}>
           <SettingsCard>
             <SettingsListRow title={t("hub.admin.people.role.name")}>
               <EmojiPicker onPick={(icon) => onDraft({ icon })} unicodeOnly buttonClassName="btn-small pp-icon-pick" />
@@ -78,7 +130,7 @@ export function RolePage({ role, memberCount, showAppearance, talkPower, categor
                   {role.icon} ×
                 </button>
               )}
-              <input type="text" aria-label={t("hub.admin.people.role.name")} value={role.name} onChange={(e) => onDraft({ name: e.target.value })} />
+              <input type="text" autoFocus={isNew} placeholder={t("hub.admin.roles.new_default")} aria-label={t("hub.admin.people.role.name")} value={role.name} onChange={(e) => onDraft({ name: e.target.value })} />
             </SettingsListRow>
             <SettingsListRow title={t("hub.admin.people.role.color")}>
               <span className="pp-swatches" role="radiogroup" aria-label={t("hub.admin.people.role.color")}>
@@ -105,18 +157,46 @@ export function RolePage({ role, memberCount, showAppearance, talkPower, categor
             </SettingsListRow>
             {categories && (
               <SettingsListRow title={t("hub.admin.people.role.group")}>
-                <select aria-label={t("hub.admin.people.role.group")} value={role.category_id ?? ""} onChange={(e) => onDraft({ category_id: e.target.value || null })}>
+                <select
+                  aria-label={t("hub.admin.people.role.group")}
+                  value={groupName === null ? role.category_id ?? "" : ADD_GROUP}
+                  onChange={(e) => {
+                    if (e.target.value === ADD_GROUP) return setGroupName("");
+                    setGroupName(null);
+                    onDraft({ category_id: e.target.value || null });
+                  }}
+                >
                   <option value="">{t("hub.admin.people.roles.no_group")}</option>
                   {categories.slice().sort((a, b) => a.position - b.position).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {onNewGroup && <option value={ADD_GROUP}>{t("hub.admin.people.roles.new_group")}</option>}
                 </select>
               </SettingsListRow>
+            )}
+            {groupName !== null && (
+              // Leaving the row keeps the name typed: Save must not drop it.
+              <div className="st-field-row pp-toolbar" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) addGroup(); }}>
+                <input
+                  type="text"
+                  autoFocus
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") addGroup();
+                    if (e.key === "Escape") { e.stopPropagation(); setGroupName(null); }
+                  }}
+                  placeholder={t("hub.admin.people.roles.new_group_name")}
+                  aria-label={t("hub.admin.people.roles.new_group_name")}
+                />
+                <button type="button" className="btn-small" disabled={!groupName.trim()} onMouseDown={(e) => e.preventDefault()} onClick={addGroup}>{t("hub.admin.people.add")}</button>
+                <button type="button" className="btn-small" onMouseDown={(e) => e.preventDefault()} onClick={() => setGroupName(null)}>{t("hub.admin.crest.cancel")}</button>
+              </div>
             )}
             <SettingsListRow title={t("hub.admin.people.role.apart")}>
               <Switch label={t("hub.admin.people.role.apart")} checked={!!role.display_separately} onChange={(v) => onDraft({ display_separately: v })} />
             </SettingsListRow>
             <SettingsListRow
               title={t("hub.admin.people.role.mentionable")}
-              description={role.mentionable === undefined ? t("hub.admin.people.role.mentionable_unsupported") : t("hub.admin.people.role.mentionable_desc", { name: role.name })}
+              description={role.mentionable === undefined ? t("hub.admin.people.role.mentionable_unsupported") : t("hub.admin.people.role.mentionable_desc", { name: role.name || t("hub.admin.roles.new_default") })}
             >
               <Switch
                 label={t("hub.admin.people.role.mentionable")}
@@ -144,12 +224,16 @@ export function RolePage({ role, memberCount, showAppearance, talkPower, categor
         </div>
       )}
 
-      <RolePermissionList ids={permissionIds} catalogue={catalogue} granted={role.permissions} onChange={(permissions) => onDraft({ permissions })} />
+      {shown === "permissions" && (
+        <div role="tabpanel" aria-label={t("hub.admin.people.role.permissions")}>
+          <RolePermissionList ids={permissionIds} catalogue={catalogue} canGrant={canGrant} granted={role.permissions} onChange={(permissions) => onDraft({ permissions })} />
+        </div>
+      )}
 
-      {membersPanel && (
-        <div className="vs-group">
-          <h2 className="vs-group-title">{t("hub.admin.people.role.members")}</h2>
+      {membersPanel && shown === "members" && (
+        <div className="vs-group" role="tabpanel" aria-label={t("hub.admin.people.role.members")}>
           <SettingsCard>
+            {holders.length === 0 && <p className="muted st-field-row">{t("hub.admin.people.role.no_members")}</p>}
             {holders.map((m) => (
               <SettingsListRow key={m.public_key} lead={<Avatar name={m.display_name} pubkey={m.public_key} size={30} />} title={nameOf(m)}>
                 {membersPanel.canEdit && (
@@ -194,12 +278,6 @@ export function RolePage({ role, memberCount, showAppearance, talkPower, categor
               <p className="muted st-field-row">{t("hub.admin.roles.members_locked")}</p>
             )}
           </SettingsCard>
-        </div>
-      )}
-
-      {onDelete && (
-        <div className="vs-group">
-          <button type="button" className="btn-small danger" onClick={onDelete}>{t("hub.admin.people.role.delete")}</button>
         </div>
       )}
     </>

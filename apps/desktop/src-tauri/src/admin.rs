@@ -270,6 +270,21 @@ pub(crate) async fn create_role(
     .await
 }
 
+/// Writes the values that were given, and a null for the ones named in `clear`.
+fn set_or_clear<const N: usize>(
+    obj: &mut serde_json::Map<String, Value>,
+    fields: [(&str, Option<String>); N],
+    clear: &[String],
+) {
+    for (key, value) in fields {
+        if let Some(v) = value {
+            obj.insert(key.to_string(), Value::String(v));
+        } else if clear.iter().any(|c| c == key) {
+            obj.insert(key.to_string(), Value::Null);
+        }
+    }
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn update_role(
@@ -283,6 +298,7 @@ pub(crate) async fn update_role(
     category_id: Option<String>,
     mentionable: Option<bool>,
     talk_power: Option<i64>,
+    clear: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
@@ -298,16 +314,17 @@ pub(crate) async fn update_role(
     // Tauri collapses "omitted" and "explicit null" into the same `None`
     // here, so an always-present `null` would silently clear the role's
     // color/icon/category on every unrelated update (e.g. a permission toggle).
+    // The ones to empty are named in `clear`.
     let obj = body.as_object_mut().unwrap();
-    if let Some(c) = color {
-        obj.insert("color".to_string(), serde_json::Value::String(c));
-    }
-    if let Some(i) = icon {
-        obj.insert("icon".to_string(), serde_json::Value::String(i));
-    }
-    if let Some(c) = category_id {
-        obj.insert("category_id".to_string(), serde_json::Value::String(c));
-    }
+    set_or_clear(
+        obj,
+        [
+            ("color", color),
+            ("icon", icon),
+            ("category_id", category_id),
+        ],
+        &clear.unwrap_or_default(),
+    );
     let body: UpdateRoleBody = typed_body(body)?;
     hub.op_json(|api| {
         let role_id = role_id.clone();
@@ -437,24 +454,24 @@ pub(crate) async fn update_role_category(
     color: Option<String>,
     icon: Option<String>,
     position: Option<i64>,
+    clear: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
     // Tri-state fields on the hub side (`Some(None)` clears, absent leaves
     // untouched) — Tauri collapses "omitted" and "explicit null" into the
-    // same `None`, so only send keys the caller actually set (same pattern
-    // as create_role/update_role's color/icon/category_id above).
+    // same `None`, so only send keys the caller actually set, and as null the
+    // ones named in `clear` (same pattern as update_role above).
     let mut body = serde_json::json!({});
     let obj = body.as_object_mut().unwrap();
     if let Some(n) = name {
         obj.insert("name".to_string(), serde_json::Value::String(n));
     }
-    if let Some(c) = color {
-        obj.insert("color".to_string(), serde_json::Value::String(c));
-    }
-    if let Some(i) = icon {
-        obj.insert("icon".to_string(), serde_json::Value::String(i));
-    }
+    set_or_clear(
+        obj,
+        [("color", color), ("icon", icon)],
+        &clear.unwrap_or_default(),
+    );
     if let Some(p) = position {
         obj.insert("position".to_string(), serde_json::json!(p));
     }
