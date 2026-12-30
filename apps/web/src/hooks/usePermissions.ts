@@ -1,3 +1,4 @@
+import { invitePermissions } from "@wavvon/ui";
 import { useCallback, useMemo } from "react";
 import { activeHubSupports } from "@platform";
 import type { MeInfo } from "@shared/types";
@@ -44,7 +45,7 @@ export function usePermissions(
 
   // Same permission the invite endpoints require (routes/invites.rs) — gates
   // the "Invite people" entry for non-admin members too.
-  const canCreateInvites = useMemo(() => can("channels.manage"), [can]);
+  const canCreateInvites = useMemo(() => invitePermissions(can).create, [can]);
 
   // Same permission the poll-create endpoint requires (SEND_MESSAGES) —
   // gates the "Create poll" context-menu entry the same way the composer's

@@ -1,4 +1,5 @@
 import type { VoiceChannelNameHint } from "@wavvon/ui";
+import { invitePermissions } from "@wavvon/ui";
 import { useHubInfo } from "../hooks/useHubCapabilities";
 import { useEffect, useState } from "react";
 import type React from "react";
@@ -119,8 +120,8 @@ export function ChannelSidebarContainer({
         r.permissions?.includes("channels.permissions") ||
         r.permissions?.includes("channels.manage"),
     );
-  const canCreateInvites = isAdmin || myRoles.some((r) => r.permissions?.includes("channels.manage"));
   const canDo = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
+  const mayInvite = invitePermissions(canDo);
   const { t } = useTranslation();
   const activeHubUrl = hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url ?? null;
   const { capabilities: caps, landing } = useHubInfo(activeHubUrl);
@@ -183,10 +184,10 @@ export function ChannelSidebarContainer({
       hubBannerUrl={hubBannerUrl(activeHubUrl, caps.includes("hub.landing"), landing)}
       isAdmin={isAdmin}
       canOpenChannelSettings={canOpenChannelSettings}
-      canCreateInvites={canCreateInvites}
+      canCreateInvites={mayInvite.create}
       canCreateChannels={canDo("channels.manage")}
       canOpenHubAdmin={canOpenHubAdmin(canDo)}
-      canOpenHubAdminInvites={canDo("invites.manage")}
+      canOpenHubAdminInvites={mayInvite.revoke}
       hasDraft={hasDraft}
       hubNotifyMode={notifyPrefs.hubNotifyMode}
       hubDropdownOpen={hubDropdownOpen}

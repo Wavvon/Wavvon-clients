@@ -24,15 +24,17 @@ interface Props {
   activeHubUrl: string;
   /** Highest priority among the viewer's own roles; only lower-priority roles can be granted. */
   myMaxPriority: number;
+  /** A role on an invite needs `roles.manage`: without it the picker is off, with the reason. */
+  canGrantRole: boolean;
   onClose: () => void;
   actions: QuickInviteModalActions;
 }
 
 /** Compact invite-creation modal for members who can create invites
- *  (manage_channels) but aren't full admins — no access to the full admin
+ *  but cannot revoke them: those have the Invites page — no access to the full admin
  *  panel. Mints a plain invite by default; offers a role picker only when
  *  the viewer actually has grantable roles below their own priority. */
-export function QuickInviteModal({ activeHubUrl, myMaxPriority, onClose, actions }: Props) {
+export function QuickInviteModal({ activeHubUrl, myMaxPriority, canGrantRole, onClose, actions }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   const [roles, setRoles] = useState<RoleInfo[]>([]);
@@ -80,12 +82,13 @@ export function QuickInviteModal({ activeHubUrl, myMaxPriority, onClose, actions
               {options.length > 0 && (
                 <div className="settings-section">
                   <label className="settings-label" htmlFor="quick-invite-role">{t("invites.create.grant_role_label")}</label>
-                  <select id="quick-invite-role" value={grantRoleId} onChange={(e) => setGrantRoleId(e.target.value)}>
+                  <select id="quick-invite-role" disabled={!canGrantRole} value={grantRoleId} onChange={(e) => setGrantRoleId(e.target.value)}>
                     <option value="">{t("invites.quick.grant_role_default")}</option>
                     {options.map((r) => (
                       <option key={r.id} value={r.id}>{r.name}</option>
                     ))}
                   </select>
+                  {!canGrantRole && <p className="muted">{t("hub.admin.locked.permission", { permission: t("hub.admin.roles.perm.roles.manage") })}</p>}
                   {forcesSingleUse && <p className="muted">{t("invites.create.admin_grant_hint")}</p>}
                 </div>
               )}

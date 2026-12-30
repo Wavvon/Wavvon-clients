@@ -82,7 +82,7 @@ import { fetchMemberHistory } from "@platform";
 import { SurveyModal } from "@components/polls/SurveyModal";
 import { HubStreamsPanel, ScreenShareModal } from "@wavvon/ui";
 import { AddHubModal, HubCardContext, type HubCardActions } from "@wavvon/ui";
-import { QuickInviteModal } from "@wavvon/ui";
+import { QuickInviteModal, invitePermissions } from "@wavvon/ui";
 import { ChannelSettingsModal } from "@wavvon/ui";
 import { EditDescriptionModal } from "@wavvon/ui";
 import { AppLaunchCard, EventComposer, PollComposer, FocusTrap, GameModal, KeyboardShortcuts, ChannelPalette, ChannelContextMenu, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, DiscoverPage, Lobby, HubSetupWizard, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui";
@@ -1589,7 +1589,8 @@ export default function App({ initialView }: AppProps = {}) {
         isAdmin={isAdmin}
         canCreateInvites={canCreateInvites}
         canOpenHubAdmin={canOpenHubAdmin(can)}
-        canOpenHubAdminInvites={can("invites.manage")}
+        canOpenHubAdminInvites={invitePermissions(can).revoke}
+        canCreateChannels={can("channels.manage")}
         canEditChannelPermissions={canEditChannelPermissions}
         canManageRoles={canManageRoles}
         canMoveMembers={canMoveMembers || canKickVoice}

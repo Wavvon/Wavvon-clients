@@ -337,6 +337,7 @@ export { ThemesGallery } from "./components/ThemesGallery";
 export { LanguagesGallery } from "./components/LanguagesGallery";
 export type { ThemeListing } from "./themes/gallery";
 export { AddHubModal } from "./components/hubs/AddHubModal";
+export { invitePermissions } from "./utils/inviteRoles";
 export { QuickInviteModal, type QuickInviteModalActions } from "./components/hubs/QuickInviteModal";
 export { WelcomeScreen } from "./components/layout/WelcomeScreen";
 export { UserContextMenu } from "./components/users/UserContextMenu";

@@ -64,6 +64,7 @@ export interface ChannelSidebarContainerProps {
   publicKey: string | null;
   isAdmin: boolean;
   canCreateInvites: boolean;
+  canCreateChannels: boolean;
   canOpenHubAdmin: boolean;
   canOpenHubAdminInvites: boolean;
   canManageRoles: boolean;
@@ -95,7 +96,7 @@ export interface ChannelSidebarContainerProps {
 export function ChannelSidebarContainer({
   hubConnected, voice, video, whisper, voiceMoveUx, notifyPrefs, hubLifecycle, unreadCounts, onMarkHubRead, onRequestRemoveHub,
   dms, alliances, screenShare, channelCrud, channelMessages, hubAdmin,
-  view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites, canOpenHubAdmin, canOpenHubAdminInvites,
+  view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites, canCreateChannels, canOpenHubAdmin, canOpenHubAdminInvites,
   canManageRoles, canEditChannelPermissions, canMoveMembers, canUseSoundboard, canScreenShare, canUseCamera, silencedChannelIds,
   soundboardChipsByChannel, whisperReplyBind, onSetWhisperReplyBind,
   onOpenQuickInvite, onOpenSetupTemplates, onChannelContextMenu, onOpenFriends, onOpenVoiceSettings, onChooseHomeHub,
@@ -111,7 +112,6 @@ export function ChannelSidebarContainer({
   }, [lostShare, lostCamera]);
   const { t } = useTranslation();
   // Inviting and editing a channel are the same grant on the hub: channels.manage.
-  const canManageChannels = canCreateInvites;
   const [hubDropdownOpen, setHubDropdownOpen] = useState(false);
   const [showWhisperPanel, setShowWhisperPanel] = useState(false);
   const activeHubUrl = hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url ?? null;
@@ -148,7 +148,7 @@ export function ChannelSidebarContainer({
       hubBannerUrl={hubBannerUrl(activeHubUrl, activeHubSupports("hub.landing"), activeHubLanding())}
       isAdmin={isAdmin}
       canCreateInvites={canCreateInvites}
-      canCreateChannels={canManageChannels}
+      canCreateChannels={canCreateChannels}
       canOpenHubAdmin={canOpenHubAdmin}
       canOpenHubAdminInvites={canOpenHubAdminInvites}
       hubNotifyMode={notifyPrefs.hubNotifyMode}
@@ -187,7 +187,7 @@ export function ChannelSidebarContainer({
       }}
       onSelectChannel={handleSelectChannel}
       onChannelContextMenu={onChannelContextMenu}
-      canOpenChannelSettings={isAdmin || canEditChannelPermissions || canManageChannels}
+      canOpenChannelSettings={isAdmin || canEditChannelPermissions || canCreateChannels}
       onOpenChannelSettings={(channel) => {
         channelCrud.setCreateChannelCtx(null);
         channelCrud.setChannelSettingsCtx(channel);

@@ -7,6 +7,15 @@ import type { RoleInfo } from "@wavvon/core";
 // three copies meant three places to miss when the hub changes one.
 
 
+/** What the viewer may do with invites. A hub with `invites.permissions` has
+ *  one permission to create and one to revoke, and asks `roles.manage` to put a
+ *  role on an invite; an older one has `invites.manage` for all three. A hub
+ *  only ever grants the ones it knows, so no capability is asked. */
+export function invitePermissions(can: (permission: string) => boolean): { create: boolean; revoke: boolean; grantRole: boolean } {
+  const all = can("invites.manage");
+  return { create: all || can("invites.create"), revoke: all || can("invites.revoke"), grantRole: all || can("roles.manage") };
+}
+
 /** True if a code granting `role` could take the hub over: the owner role,
  *  or any role carrying `roles.manage` — mirrors
  *  hub/src/routes/invites.rs::role_is_a_takeover_token. The hub forces such an

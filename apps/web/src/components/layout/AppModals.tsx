@@ -10,6 +10,7 @@ import {
   HubSetupWizard,
   PollComposer,
   QuickInviteModal,
+  invitePermissions,
   RemoveHubModal,
   EncryptionWarningModal,
   Lightbox,
@@ -168,6 +169,7 @@ export function AppModals(p: AppModalsProps) {
         <QuickInviteModal
           activeHubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? ""}
           myMaxPriority={myMaxPriority}
+          canGrantRole={invitePermissions(canDo).grantRole}
           onClose={() => setShowQuickInvite(false)}
           actions={{ listRoles, createInvite }}
         />
