@@ -110,7 +110,7 @@ test("the hub's own admins alone are allowed, with a warning naming the hub", as
     await expect(admin).toBeEnabled({ timeout: 15000 });
     await admin.click();
     await wizard.getByRole("button", { name: "Choose", exact: true }).click();
-    await expect(wizard.getByText(/Whoever runs localhost:3000 could take your identity.*You have 3 days/)).toBeVisible({ timeout: 15000 });
+    await expect(wizard.getByText(new RegExp(`Whoever runs ${new URL(HUB_URL).host} could take your identity.*You have 3 days`))).toBeVisible({ timeout: 15000 });
     await shot(page, "simple-admin");
     await wizard.getByRole("button", { name: "Sign and save" }).click();
     await expect(wizard).toHaveCount(0, { timeout: 30000 });
