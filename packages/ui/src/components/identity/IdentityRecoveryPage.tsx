@@ -123,10 +123,13 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
     );
   }
 
+  // One guardian is edited on the one screen of simple recovery.
+  const edit = (left = policy?.guardians.length ?? 0) => (left > 1 ? "guardians" : "simple");
+
   function removeReason(): string | null {
     if (!policy) return null;
     const left = policy.guardians.length - 1;
-    if (left < 2) return t("identity.page.remove_min");
+    if (left < 1) return t("identity.page.remove_min");
     if (left < policy.threshold) return t("identity.page.remove_below_k", { k: policy.threshold });
     return null;
   }
@@ -165,7 +168,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
             {!status.isMaster && <> {t("identity.page.only_master_setup", { master })}</>}
           </p>
           <div className="identity-banner-actions">
-            <button type="button" className="btn-small" disabled={!status.isMaster} onClick={() => setWizard({ start: "hubs" })}>
+            <button type="button" className="btn-small" disabled={!status.isMaster} onClick={() => setWizard({ start: "simple" })}>
               {t("identity.page.setup_recovery")}
             </button>
           </div>
@@ -175,7 +178,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
         <div className="identity-banner identity-banner-warning" role="status">
           <p className="identity-banner-text">{t("identity.page.save_again")}</p>
           <div className="identity-banner-actions">
-            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: "guardians" })}>
+            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: edit() })}>
               {t("identity.page.review")}
             </button>
           </div>
@@ -185,7 +188,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
         <div className="identity-banner identity-banner-warning" role="status">
           <p className="identity-banner-text">{t("identity.page.policy_old_hubs")}</p>
           <div className="identity-banner-actions">
-            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: "guardians" })}>
+            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: edit() })}>
               {t("identity.page.review")}
             </button>
           </div>
@@ -203,7 +206,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           </p>
           {policyOnNoHub(status) && !status.policy?.saveAgain && (
             <div className="identity-banner-actions">
-              <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: "guardians" })}>
+              <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: edit() })}>
                 {t("identity.page.review")}
               </button>
             </div>
@@ -214,7 +217,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
         <div className="identity-banner identity-banner-warning" role="status">
           <p className="identity-banner-text">{t("identity.page.after_recovery")}</p>
           <div className="identity-banner-actions">
-            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: "guardians" })}>
+            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: edit() })}>
               {t("identity.page.review")}
             </button>
           </div>
@@ -294,11 +297,11 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
                     }
                   >
                     {missing.length > 0 && (
-                      <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians", extend: g.factorId })}>
+                      <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: edit(), extend: g.factorId })}>
                         {t("identity.wizard.passkey.extend")}
                       </button>
                     )}
-                    <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians", openKind: g.kind, drop: g.factorId })}>
+                    <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: edit(), openKind: g.kind, drop: g.factorId })}>
                       {t("identity.guardian.replace")}
                     </button>
                     <button
@@ -306,7 +309,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
                       className="btn-small"
                       disabled={!!editReason || !!removeReason()}
                       title={editReason ?? removeReason() ?? undefined}
-                      onClick={() => setWizard({ start: "guardians", drop: g.factorId })}
+                      onClick={() => setWizard({ start: edit(policy.guardians.length - 1), drop: g.factorId })}
                     >
                       {t("identity.guardian.remove")}
                     </button>
@@ -323,14 +326,19 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
                 title={editReason ?? undefined}
                 onClick={() => {
                   const old = policy.guardians.find((g) => g.kind === "phrase");
-                  setWizard({ start: "guardians", openKind: "phrase", drop: old?.factorId });
+                  setWizard({ start: old ? edit() : "guardians", openKind: "phrase", drop: old?.factorId });
                 }}
               >
                 {t("identity.page.regenerate_phrase")}
               </button>
-              <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians" })}>
-                {t("identity.page.change_policy")}
+              <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: edit() })}>
+                {t(policy.guardians.length > 1 ? "identity.page.change_policy" : "identity.page.change_wait")}
               </button>
+              {policy.guardians.length === 1 && (
+                <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians" })}>
+                  {t("identity.wizard.simple.stronger")}
+                </button>
+              )}
             </div>
             {editReason && <p className="muted">{editReason}</p>}
           </>

@@ -62,6 +62,7 @@ interface RawRecovery {
   wait_ends_at?: number | null;
   proven_factor_ids: string[];
   locked: boolean;
+  cancellable?: boolean;
   earlier?: boolean;
   /** The guardians it is proven by, when they are not today's. */
   policy: RawPolicy | null;
@@ -367,6 +368,7 @@ function recoveryView(r: RawRecovery, policy: RawPolicy | null): PendingRecovery
       .map((id) => (r.policy ?? policy)?.factors.find((f) => f.factor_id === id)?.kind)
       .filter((k): k is GuardianKind => !!k),
     locked: r.locked,
+    cancellable: r.cancellable ?? (!r.locked && !r.earlier),
     earlier: !!r.earlier,
   };
 }

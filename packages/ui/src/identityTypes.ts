@@ -72,7 +72,9 @@ export interface PendingRecoveryView {
   provenKinds: GuardianKind[];
   /** Every guardian is proven: nobody can cancel it any more. */
   locked: boolean;
-  /** It uses the guardians from before the last change: it needs all of them, and cannot be cancelled. */
+  /** The master may still cancel it. */
+  cancellable: boolean;
+  /** It uses the guardians from before the last change: it needs all of them. */
   earlier?: boolean;
 }
 

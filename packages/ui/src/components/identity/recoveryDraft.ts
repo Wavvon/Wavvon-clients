@@ -7,7 +7,7 @@ import type { RecoverySetupActions, SetupState } from "./RecoverySetupWizard";
 // it was started on, and only that: a recovery phrase among the guardians is
 // in memory alone, so nothing here is written down.
 
-export type WizardStart = { start: "hubs" | "guardians"; openKind?: GuardianKind; drop?: string; extend?: string };
+export type WizardStart = { start: "hubs" | "simple" | "guardians"; openKind?: GuardianKind; drop?: string; extend?: string };
 
 interface RecoveryDraft {
   wizard: WizardStart;

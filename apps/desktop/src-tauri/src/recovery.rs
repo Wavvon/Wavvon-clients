@@ -23,7 +23,7 @@ use wavvon_sdk::recovery::{
     phrase_factor, policy_hubs, publish_recovery_policy, put_recovery_friends, put_recovery_policy,
     recovery_policies, replicate_recovery_totp, start_passkey_registration, start_recovery,
     totp_factor, AdminDecision, ApprovalRequest, FriendGuardian, PolicyDraft, RecoveryAttempt,
-    RecoveryPhrase, RecoveryRequestView, StartRecovery,
+    RecoveryPhrase, RecoveryRequestView, RequestState, StartRecovery,
 };
 
 use crate::identity_layer::{
@@ -799,14 +799,15 @@ pub(crate) fn recovery_friend_add(friend: FriendGuardian) -> Result<String, Stri
 
 #[derive(Serialize)]
 pub(crate) struct PolicyCheck {
-    /// The hub that could complete a recovery alone, the one refusal a user
-    /// can meet (identity-recovery-guardians.md §4); the frontend words it.
-    single_hub: Option<String>,
-    /// Any other refusal, in the identity crate's words.
+    /// What the identity rules refuse, in their own words.
     refusal: Option<String>,
-    /// The factors as they would be signed: the frontend reads the same-place
+    /// The factors as they would be signed: the frontend reads the
     /// warnings from them with the SDK's `recoveryPolicyWarnings`.
     factors: Vec<Factor>,
+    home_hubs: Vec<PolicyHub>,
+    /// The home hubs without `recovery.simple`, asked only for a policy such a
+    /// hub refuses.
+    older_hubs: Vec<String>,
 }
 
 /// Asks every home hub for `/info` once, so the steps after it pass over a
@@ -838,23 +839,32 @@ pub(crate) async fn recovery_review(
         issued_at: 0,
         signature: String::new(),
     };
-    let (single_hub, refusal) = match candidate.validate() {
-        Ok(()) => (None, None),
-        Err(e) => {
-            let message = e.to_string();
-            match message
-                .strip_prefix("home hub ")
-                .and_then(|rest| rest.split_once(" could reach the threshold alone"))
-            {
-                Some((hub, _)) => (Some(hub.to_string()), None),
-                None => (None, Some(message)),
-            }
-        }
-    };
+    let refusal = candidate.validate().err().map(|e| e.to_string());
+    let mut older_hubs = Vec::new();
+    if refusal.is_none() && (threshold < 2 || candidate.hub_alone().is_some()) {
+        let urls: Vec<String> = d.home_hubs.iter().map(|h| h.url.clone()).collect();
+        let opts = &call_opts(&state);
+        let up = crate::identity_layer::not_down(&urls);
+        let infos =
+            wavvon_sdk::from_every_hub(
+                &up,
+                |h| async move { wavvon_sdk::hub_info(&h, opts).await },
+            )
+            .await;
+        older_hubs = infos
+            .into_iter()
+            .filter(|(_, i)| {
+                i.as_ref()
+                    .is_ok_and(|i| !i.capabilities.iter().any(|c| c == "recovery.simple"))
+            })
+            .map(|(url, _)| url)
+            .collect();
+    }
     Ok(PolicyCheck {
-        single_hub,
         refusal,
         factors: d.factors,
+        home_hubs: d.home_hubs,
+        older_hubs,
     })
 }
 
@@ -1233,7 +1243,7 @@ fn attempt_view(a: &RecoveryAttempt, v: Option<&RecoveryRequestView>) -> Attempt
         ),
         wait_ends_at: v.and_then(|v| v.wait_ends_at),
         earlier: a.state().earlier,
-        is_final: v.is_some_and(|v| v.locked || v.earlier),
+        is_final: v.is_some_and(|v| v.state == RequestState::Open && !v.can_be_cancelled()),
         unknown: v.is_none(),
         vouched: v.is_some_and(|v| v.vouch.is_some()),
         fingerprint: wavvon_sdk::pairing::device_fingerprint(a.new_controller()),

@@ -29,8 +29,8 @@ import {
   putRecoveryFriends,
   putRecoveryPolicy,
   recoveryPolicies,
+  recoveryCancellable,
   recoveryPolicyHash,
-  recoveryPolicyWarnings,
   replicateRecoveryTotp,
   startPasskeyLookup,
   startPasskeyRegistration,
@@ -49,6 +49,7 @@ import {
 } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
 import { factorsForHubs } from "../policyFactors";
+import { reviewPolicy } from "@wavvon/ui";
 import type {
   BackupHint,
   DraftGuardian,
@@ -365,16 +366,12 @@ export function recoverySetupActions(): RecoverySetupActions {
       try {
         validateRecoveryPolicy({ ...b, identity_id: keys.identityId, control_seq: keys.chain.sequence, sequence: 1, issued_at: 0 });
       } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        // The one refusal a user can meet: a single home hub could complete
-        // a recovery alone (identity-recovery-guardians.md §4). Say what to add.
-        const alone = /^home hub (\S+) could reach the threshold alone/.exec(message);
-        refusal = alone ? i18n.t("identity.wizard.review.single_hub", { hub: alone[1].replace(/^https?:\/\//, "") }) : message;
+        refusal = e instanceof Error ? e.message : String(e);
       }
-      const places = Object.fromEntries(guardians.map((g) => [g.factorId, g.place]));
-      const samePlace = recoveryPolicyWarnings({ threshold, factors: b.factors }, places)
-        .flatMap((w) => (w.kind === "same_place" ? [{ factorIds: w.factorIds, place: w.place }] : []));
-      return { refusal, samePlace };
+      return reviewPolicy(i18n.t, { threshold, factors: b.factors, home_hubs: b.home_hubs, refusal }, guardians, async () => {
+        const answers = await fromEveryHub(notDown(b.home_hubs.map((h) => h.url)), (h) => hubInfo(h, CALL));
+        return answers.flatMap((x) => (x.ok && !x.value.capabilities?.includes("recovery.simple") ? [x.hubUrl] : []));
+      });
     },
     async sign(guardians, threshold, waitDays) {
       // Another tab may have moved the chain: sign on the head it left.
@@ -511,7 +508,7 @@ function attemptView(a: RecoveryAttempt, v: RecoveryRequestView): RecoveryAttemp
     })),
     state: v.state,
     waitEndsAt: v.wait_ends_at ?? null,
-    final: v.locked || !!v.earlier,
+    final: v.state === "open" && !recoveryCancellable(v),
     earlier: !!a.state.earlier,
     vouched: !!v.vouch,
     fingerprint: deviceFingerprint(a.newController),

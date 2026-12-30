@@ -3826,9 +3826,17 @@
       "reason": "why, a sentence"
     }
   },
-  "identity.wizard.review.single_hub": {
+  "identity.wizard.review.older_hub": {
+    "note": "The reason inside \"This policy can't be saved: …\"",
     "placeholders": {
-      "hub": "a hub address"
+      "hubs": "hub addresses, comma separated",
+      "count": "how many hubs"
+    }
+  },
+  "identity.wizard.warn.hub_alone": {
+    "placeholders": {
+      "hub": "a hub address",
+      "days": "the waiting period"
     }
   },
   "identity.wizard.phrase.word_n": {
