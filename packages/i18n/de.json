@@ -3899,6 +3899,7 @@
   "refusal.attachment_unavailable": "Dieser Anhang kann gerade nicht verwendet werden",
   "refusal.attachments_exceed_mb_cap": "Anhänge überschreiten das Limit von {0} MB",
   "refusal.attachments_must_be_encrypted": "Anhänge in einer Direktnachricht müssen verschlüsselt sein",
+  "refusal.authenticator_still_in_use": "Eine Wiederherstellung kann diese Authentifizierungs-App noch verwenden",
   "refusal.bad_cancel": "Ungültiger Abbruch: {0}",
   "refusal.bad_control_chain": "Ungültige Kontrollkette: {0}",
   "refusal.bad_credential_id": "ungültige Credential-ID",

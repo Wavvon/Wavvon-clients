@@ -3899,6 +3899,7 @@
   "refusal.attachment_unavailable": "That attachment cannot be used right now",
   "refusal.attachments_exceed_mb_cap": "Attachments exceed {0}MB cap",
   "refusal.attachments_must_be_encrypted": "Attachments in a direct message must be encrypted",
+  "refusal.authenticator_still_in_use": "A recovery can still use this authenticator",
   "refusal.bad_cancel": "Bad cancel: {0}",
   "refusal.bad_control_chain": "Bad control chain: {0}",
   "refusal.bad_credential_id": "bad credential id",

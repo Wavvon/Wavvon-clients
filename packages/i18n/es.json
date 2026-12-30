@@ -3899,6 +3899,7 @@
   "refusal.attachment_unavailable": "Ese adjunto no se puede usar ahora mismo",
   "refusal.attachments_exceed_mb_cap": "Los adjuntos superan el límite de {0} MB",
   "refusal.attachments_must_be_encrypted": "Los adjuntos de un mensaje directo deben ir cifrados",
+  "refusal.authenticator_still_in_use": "Una recuperación todavía puede usar esta aplicación de autenticación",
   "refusal.bad_cancel": "Cancelación no válida: {0}",
   "refusal.bad_control_chain": "Cadena de control no válida: {0}",
   "refusal.bad_credential_id": "id de credencial no válido",
