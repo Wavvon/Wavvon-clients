@@ -20,6 +20,7 @@ const status = (identityId: string) => ({
 const actions = () => ({
   adminHubs: async () => [{ url: HUB, text: null }],
   adminGuardian: async () => "f1",
+  review: async () => ({ refusal: null, samePlace: [], hubAlone: "a.example", locks: false }),
 }) as unknown as RecoverySetupActions;
 
 let root: Root;
@@ -37,7 +38,6 @@ async function click(text: RegExp) {
 }
 async function addAdmin() {
   await click(/^Set up recovery/);
-  if (document.body.textContent?.includes("must be a member") || document.querySelector(".recovery-hub-list")) await click(/^(Next|Save)/);
   await click(/hub admin/i);
   await click(/^Choose$/);
 }
@@ -51,7 +51,7 @@ describe("a recovery setup left unsigned (Wavvon-clients#1236)", () => {
     expect(hasRecoveryDraft()).toBe(false);
     await addAdmin();
     expect(document.querySelectorAll(".recovery-guardian-list li")).toHaveLength(1);
-    expect(document.body.textContent).toContain("Not saved yet: 3 steps to go");
+    expect(document.body.textContent).toContain("press \"Sign and save\" to finish");
     await act(async () => root.unmount());
     expect(hasRecoveryDraft()).toBe(true);
     await open();

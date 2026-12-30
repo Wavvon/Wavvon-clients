@@ -50,7 +50,7 @@ test.describe("quitting the desktop app with an unsigned recovery setup", () => 
     await openSettingsSection(d, "Identity & recovery");
     const wizard = d.getByRole("dialog", { name: "Set up recovery" });
     await d.getByRole("button", { name: "Set up recovery" }).first().click();
-    await wizard.getByRole("button", { name: "Next" }).click();
+    await wizard.getByRole("button", { name: "Stronger recovery" }).click();
     await wizard.getByRole("button", { name: /^Recovery phrase/ }).click();
     const items = wizard.locator(".recovery-phrase-words li");
     await expect(items).toHaveCount(24);
