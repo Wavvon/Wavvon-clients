@@ -34,7 +34,7 @@ jobs:
           ref: develop
           path: _server
 
-      - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a # v1.0.5
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
 
       - name: Allow microphone access
         shell: pwsh
